@@ -6,6 +6,9 @@ public enum SpriteKind
 {
     Ship,
     Bolt,
+    Prison,
+    FuelDump,
+    Hostage,
 }
 
 /// <summary>A drawable stand-in for one model object. Rebuilt from the model every tick.</summary>
@@ -16,6 +19,16 @@ public sealed class Sprite
     public float Angle;
     public ShipLook ShipLook;
     public bool Thrusting;
+    public float Radius;
+
+    /// <summary>Fuel dump: fraction of its fuel left. Hostage: 1 when running, 0 when standing.</summary>
+    public float Amount;
+
+    /// <summary>Fuel dump: true while fuel is flowing to the ship.</summary>
+    public bool Active;
+
+    /// <summary>Fuel dump: where the ship is, so the pipe can reach it.</summary>
+    public Vec2 Target;
 }
 
 public enum ShipLook

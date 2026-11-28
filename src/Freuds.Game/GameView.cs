@@ -49,6 +49,34 @@ public sealed class GameView
 
         _sprites.Reset();
 
+        foreach (var prison in _world.Prisons)
+        {
+            var sprite = _sprites.Next();
+            sprite.Kind = SpriteKind.Prison;
+            sprite.Position = prison.Position;
+            sprite.Radius = prison.Radius;
+        }
+
+        foreach (var dump in _world.FuelDumps)
+        {
+            var sprite = _sprites.Next();
+            sprite.Kind = SpriteKind.FuelDump;
+            sprite.Position = dump.Position;
+            sprite.Radius = dump.Radius;
+            sprite.Amount = dump.Capacity > 0f ? dump.Fuel / dump.Capacity : 0f;
+            sprite.Active = dump.Refuelling;
+            sprite.Target = player.Position;
+        }
+
+        foreach (var hostage in _world.Hostages)
+        {
+            var sprite = _sprites.Next();
+            sprite.Kind = SpriteKind.Hostage;
+            sprite.Position = hostage.Position;
+            sprite.Radius = hostage.Radius;
+            sprite.Amount = hostage.Direction != 0 ? 1f : 0f;
+        }
+
         var ship = _sprites.Next();
         ship.Kind = SpriteKind.Ship;
         ship.Position = player.Position;
@@ -100,6 +128,15 @@ public sealed class GameView
                     break;
                 case SpriteKind.Bolt:
                     DrawBolt(batch, sprite);
+                    break;
+                case SpriteKind.Prison:
+                    DrawPrison(batch, sprite);
+                    break;
+                case SpriteKind.FuelDump:
+                    DrawFuelDump(batch, sprite);
+                    break;
+                case SpriteKind.Hostage:
+                    DrawHostage(batch, sprite);
                     break;
             }
         }
@@ -179,6 +216,12 @@ public sealed class GameView
             float x = ScreenX(unit.Position.X);
             float y = ScreenY(unit.Position.Y);
             if (x < -20 || x > _viewW + 20 || y < -20 || y > _viewH + 20)
+            {
+                continue;
+            }
+
+            // Prisons and fuel dumps are real objects now, drawn from the model.
+            if (unit.Type is UnitType.Prison or UnitType.FuelDump)
             {
                 continue;
             }
@@ -269,6 +312,50 @@ public sealed class GameView
         batch.Draw(_pixel, new Rectangle((int)x, (int)y, (int)size, (int)size), Color.Yellow);
     }
 
+    private void DrawPrison(SpriteBatch batch, Sprite sprite)
+    {
+        int size = (int)(sprite.Radius * 2f);
+        int x = (int)(ScreenX(sprite.Position.X) - sprite.Radius);
+        int y = (int)(ScreenY(sprite.Position.Y) - sprite.Radius);
+        batch.Draw(_pixel, new Rectangle(x, y, size, size), new Color(90, 90, 100));
+        batch.Draw(_pixel, new Rectangle(x + 3, y + 3, size - 6, size - 6), new Color(30, 30, 40));
+        for (int bar = 8; bar < size - 4; bar += 8)
+        {
+            batch.Draw(_pixel, new Rectangle(x + bar, y + 3, 3, size - 6), new Color(170, 170, 185));
+        }
+    }
+
+    private void DrawFuelDump(SpriteBatch batch, Sprite sprite)
+    {
+        int size = (int)(sprite.Radius * 2f);
+        float cx = ScreenX(sprite.Position.X);
+        float cy = ScreenY(sprite.Position.Y);
+        int x = (int)(cx - sprite.Radius);
+        int y = (int)(cy - sprite.Radius);
+        batch.Draw(_pixel, new Rectangle(x, y, size, size), new Color(80, 60, 50));
+
+        // The core is red while there is fuel and shrinks as it runs out.
+        int core = sprite.Amount > 0f ? Math.Max(4, (int)((size - 8) * (0.4f + 0.6f * sprite.Amount))) : 6;
+        var coreColor = sprite.Amount > 0f ? new Color(230, 50, 40) : new Color(70, 70, 70);
+        batch.Draw(_pixel, new Rectangle((int)cx - core / 2, (int)cy - core / 2, core, core), coreColor);
+
+        if (sprite.Active)
+        {
+            var ship = new Vector2(ScreenX(sprite.Target.X), ScreenY(sprite.Target.Y));
+            DrawLine(batch, new Vector2(cx, cy), ship, new Color(230, 90, 60), 3f);
+        }
+    }
+
+    private void DrawHostage(SpriteBatch batch, Sprite sprite)
+    {
+        float x = ScreenX(sprite.Position.X);
+        float y = ScreenY(sprite.Position.Y);
+        int w = (int)(sprite.Radius * 1.6f);
+        int h = (int)(sprite.Radius * 2f);
+        batch.Draw(_pixel, new Rectangle((int)x - w / 2, (int)y - h / 2, w, h), Color.LimeGreen);
+        batch.Draw(_pixel, new Rectangle((int)x - 2, (int)y - h / 2 - 3, 4, 4), Color.LimeGreen);
+    }
+
     private void DrawHud(SpriteBatch batch)
     {
         var player = _world.Player;
@@ -285,6 +372,18 @@ public sealed class GameView
         {
             var pip = i < cfg.MaxBolts - inFlight ? Color.Yellow : new Color(60, 60, 30);
             batch.Draw(_pixel, new Rectangle(16 + i * 10, 40, 8, 8), pip);
+        }
+
+        // One green pip per hostage on board, and a dim one per hostage still to rescue on the level.
+        int carried = player.Hostages;
+        int loose = _world.Hostages.Count;
+        for (int i = 0; i < carried; i++)
+        {
+            batch.Draw(_pixel, new Rectangle(16 + i * 12, 54, 8, 12), Color.LimeGreen);
+        }
+        for (int i = 0; i < loose; i++)
+        {
+            batch.Draw(_pixel, new Rectangle(16 + (carried + i) * 12, 54, 8, 12), new Color(40, 90, 40));
         }
 
         // Placeholder for the mother ship appearing.

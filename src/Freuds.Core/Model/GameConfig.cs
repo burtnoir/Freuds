@@ -48,4 +48,36 @@ public sealed class GameConfig
     /// How far above the highest terrain point the ship's bottom must be for the mother ship to appear.
     /// </summary>
     public float MotherShipMargin { get; set; } = 64f;
+
+    // --- Prisons, hostages and fuel dumps (milestone 4) ---
+
+    public float PrisonRadius { get; set; } = 16f;
+
+    /// <summary>Hostages in a prison whose map point gives no Captives value.</summary>
+    public int DefaultCaptives { get; set; } = 3;
+
+    public float HostageRadius { get; set; } = 4f;
+
+    /// <summary>Running speed of a freed hostage, in pixels per second.</summary>
+    public float HostageSpeed { get; set; } = 45f;
+
+    /// <summary>Tallest step a hostage can climb while running.</summary>
+    public float HostageClimb { get; set; } = 20f;
+
+    /// <summary>Hostages only run towards the ship when it is within this distance.</summary>
+    public float HostageSenseRange { get; set; } = 500f;
+
+    /// <summary>A hostage boards when it is this close, sideways, to a landed ship.</summary>
+    public float HostageBoardDistance { get; set; } = 6f;
+
+    public float FuelDumpRadius { get; set; } = 16f;
+
+    /// <summary>Fuel in a dump whose map point gives no Fuel value.</summary>
+    public float DefaultDumpFuel { get; set; } = 200f;
+
+    /// <summary>How far sideways a landed ship can be from a dump and still refuel.</summary>
+    public float FuelDumpRange { get; set; } = 64f;
+
+    /// <summary>Fuel moved from a dump to a landed ship per second.</summary>
+    public float FuelTransferRate { get; set; } = 40f;
 }

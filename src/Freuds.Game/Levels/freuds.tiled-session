@@ -1,0 +1,42 @@
+{
+    "activeFile": "",
+    "expandedProjectPaths": [
+    ],
+    "fileStates": {
+        "level_1.json": {
+            "scale": 0.514892578125,
+            "selectedLayer": 1,
+            "viewCenter": {
+                "x": 1535.271692745377,
+                "y": 510.7861545756283
+            }
+        },
+        "level_1.json#main_lev_buildA": {
+            "scaleInDock": 1
+        },
+        "rescue_example.json": {
+            "expandedObjectLayers": [
+                1
+            ],
+            "scale": 0.75,
+            "selectedLayer": 0,
+            "viewCenter": {
+                "x": 954,
+                "y": 581.3333333333334
+            }
+        },
+        "rescue_example.json#main_lev_buildA": {
+            "scaleInDock": 1
+        }
+    },
+    "map.lastUsedFormat": "json",
+    "openFiles": [
+    ],
+    "project": "freuds.tiled-project",
+    "property.type": "int",
+    "recentFiles": [
+        "level_1.json",
+        "rescue_example.json"
+    ],
+    "resizeMap.removeObjects": true
+}

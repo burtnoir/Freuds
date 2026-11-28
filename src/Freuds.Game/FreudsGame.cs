@@ -66,6 +66,10 @@ public sealed class FreudsGame : Microsoft.Xna.Framework.Game
 
         // Order matters: the model subscribes to the tick event before the view does.
         _world = new World(terrain, config, _events, start);
+        if (level is not null)
+        {
+            _world.LoadUnits(level.Units);
+        }
         _input = new InputController(_events);
         _view = new GameView(_events, _world, _pixel, ViewWidth, ViewHeight, level, tilesets);
     }
@@ -135,7 +139,7 @@ public sealed class FreudsGame : Microsoft.Xna.Framework.Game
         _events.Publish(new TickEvent((float)TargetElapsedTime.TotalSeconds));
 
         var ship = _world.Player;
-        Window.Title = $"Freuds - {ship.State}  fuel {ship.Fuel:0}  |  arrows or WASD fly, space fires, R restarts, Esc quits";
+        Window.Title = $"Freuds - {ship.State}  fuel {ship.Fuel:0}  hostages {ship.Hostages}  |  arrows or WASD fly, space fires, R restarts, Esc quits";
 
         base.Update(gameTime);
     }

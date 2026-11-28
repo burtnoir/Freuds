@@ -44,7 +44,6 @@ public static class TileMapImporter
         ["strength"] = "Strength",
         ["triggerrange"] = "TriggerRange",
         ["aggression"] = "Aggression",
-        ["agression"] = "Aggression",
         ["captives"] = "Captives",
         ["fuel"] = "Fuel",
     };

@@ -12,6 +12,7 @@ public enum ShipState
 /// <summary>The player's ship: Asteroids / Thrust-style flight under gravity, with a cannon.</summary>
 public sealed class Ship : MobileElement
 {
+    private float _maxFuel;
     private float _fireCooldown;
     private bool _touchingCeiling;
     private float _ceilingTimeLeft;
@@ -20,11 +21,15 @@ public sealed class Ship : MobileElement
     public float Fuel { get; private set; }
     public bool Thrusting { get; private set; }
 
+    /// <summary>Hostages on board. They stay aboard until the mother ship takes them.</summary>
+    public int Hostages { get; private set; }
+
     public Ship(Vec2 position, GameConfig config)
     {
         Radius = config.ShipRadius;
         Position = position;
         Fuel = config.MaxFuel;
+        _maxFuel = config.MaxFuel;
     }
 
     public void ResetTo(Vec2 position, GameConfig config)
@@ -33,12 +38,19 @@ public sealed class Ship : MobileElement
         Velocity = Vec2.Zero;
         Angle = 0f;
         Fuel = config.MaxFuel;
+        Hostages = 0;
+        _maxFuel = config.MaxFuel;
         State = ShipState.Flying;
         Thrusting = false;
         _fireCooldown = 0f;
         _touchingCeiling = false;
         _ceilingTimeLeft = 0f;
     }
+
+    /// <summary>Adds fuel, never above the tank size.</summary>
+    public void AddFuel(float amount) => Fuel = MathF.Min(_maxFuel, Fuel + amount);
+
+    public void TakeOnHostage() => Hostages++;
 
     public override void Update(float dt, World world)
     {

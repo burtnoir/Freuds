@@ -1,7 +1,7 @@
 # Freuds
 
 A 2D side-view rescue game in the style of Oids and Thrust, written in C# on MonoGame.
-Current state: **milestone 3, TileMap levels**. Fly a ship under gravity over a level made in TileMap, with its art drawn and its spawn points shown as coloured markers.
+Current state: **milestone 4, prisons, hostages and fuel dumps** on top of TileMap levels. Fly a ship under gravity over a level made in TileMap, with its art drawn and its spawn points shown as coloured markers.
 
 ## Requirements
 
@@ -48,7 +48,15 @@ How a TileMap export is read (`TileMapImporter`):
 - Every other object layer: tile objects are the background art (flip flags are honoured).
 - Optional map properties `Gravity` and `ThrustAccel` set the level's physics. Without them, level 1's tuned values apply.
 
-Units are only drawn as markers so far (green prison, cyan fuel, magenta graviton or repulsor, orange volcano, red anything else).
+Prisons and fuel dumps are real objects. A spawn point marks the base of the unit on the ground. The other units are still drawn only as markers (magenta graviton or repulsor, orange volcano, red anything else).
+
+## Rescue
+
+- One bolt destroys a prison and frees its hostages (`Captives` on the spawn point, default 3).
+- Freed hostages run along the ground towards the ship when it is within 500 px, climb steps up to 20 px, and drop off ledges. They board when the ship is **landed** and they reach it. Green pips under the bolt pips show hostages on board, dim ones show those still loose.
+- A fuel dump (`Fuel` on the spawn point, default 200) refuels a landed ship within 64 px sideways, at 40 per second, until the tank is full or the dump is empty. A pipe is drawn while fuel flows.
+- Prisons and dumps are not solid yet: the ship flies through them. R restores them and empties the ship.
+- Hostages stay on board for now. The mother ship (milestone 6) will take them.
 
 ## Test
 

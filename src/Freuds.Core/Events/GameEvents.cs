@@ -11,3 +11,9 @@ public readonly record struct ShipCrashedEvent();
 
 /// <summary>Published by the model when the ship settles on a flat landing area.</summary>
 public readonly record struct ShipLandedEvent();
+
+/// <summary>Published when a bolt destroys a prison. Useful for sound later.</summary>
+public readonly record struct PrisonDestroyedEvent(Vec2 Position, int Captives);
+
+/// <summary>Published when a hostage climbs aboard. Carried is how many are now on the ship.</summary>
+public readonly record struct HostageBoardedEvent(int Carried);

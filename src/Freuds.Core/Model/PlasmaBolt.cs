@@ -14,6 +14,8 @@ public sealed class PlasmaBolt : MobileElement
         Radius = radius;
     }
 
+    public void Expire() => Expired = true;
+
     public override void Update(float dt, World world)
     {
         if (Expired)

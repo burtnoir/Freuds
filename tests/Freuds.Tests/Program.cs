@@ -319,6 +319,146 @@ Console.WriteLine("Level settings");
     Check("another level can use a different gravity", Near(other.Config.Gravity, 200f));
 }
 
+Console.WriteLine("Prisons, hostages and fuel dumps");
+{
+    UnitSpawn Spawn(UnitType type, float x, float y, params (string, double)[] settings) => new()
+    {
+        Type = type,
+        Name = type + " Spawn",
+        Position = new Vec2(x, y),
+        Settings = settings.ToDictionary(t => t.Item1, t => t.Item2),
+    };
+
+    // A ship hovering over x = 200 with almost no gravity, facing down so bolts hit the prison at x = 200.
+    (World world, EventManager events, GameConfig cfg) Hover(Terrain terrain, params UnitSpawn[] units)
+    {
+        var made = Make(terrain, new Vec2(200, 500));
+        made.cfg.Gravity = 20f;
+        made.world.LoadUnits(units);
+        return made;
+    }
+
+    var prison = Spawn(UnitType.Prison, 200, GroundTop, ("Captives", 3));
+
+    {
+        var (world, events, cfg) = Hover(FlatGround(), prison);
+        Check("a prison is placed with its base on the ground",
+            world.Prisons.Count == 1 && Near(world.Prisons[0].Position.Y, GroundTop - cfg.PrisonRadius) && world.Prisons[0].Captives == 3);
+        int destroyed = 0;
+        events.Subscribe<PrisonDestroyedEvent>(_ => destroyed++);
+        world.Player.Angle = MathF.PI;
+        Step(events, 10, fire);
+        Check("one bolt destroys a prison and frees its hostages", world.Prisons.Count == 0 && world.Hostages.Count == 3 && destroyed == 1,
+            $"prisons={world.Prisons.Count} hostages={world.Hostages.Count} events={destroyed}");
+        Check("freed hostages stand on the ground", world.Hostages.All(h => Near(h.Position.Y + h.Radius, GroundTop, 1f)));
+    }
+    {
+        var (world, events, cfg) = Hover(FlatGround(), Spawn(UnitType.Prison, 500, GroundTop));
+        world.Player.Angle = MathF.PI;
+        Step(events, 10, fire);
+        Check("a bolt that misses leaves the prison alone", world.Prisons.Count == 1 && world.Hostages.Count == 0);
+        Check("a prison with no Captives value gets the default", world.Prisons[0].Captives == cfg.DefaultCaptives);
+    }
+    {
+        var (world, events, cfg) = Hover(FlatGround(), prison);
+        world.Player.Angle = MathF.PI;
+        Step(events, 10, fire);
+        world.Player.Angle = 0f;
+        int boarded = 0;
+        events.Subscribe<HostageBoardedEvent>(_ => boarded++);
+        Step(events, 400, none);
+        Check("the ship lands on the freed hostages", world.Player.State == ShipState.Landed, $"state={world.Player.State}");
+        Check("hostages board a landed ship", world.Player.Hostages == 3 && world.Hostages.Count == 0 && boarded == 3,
+            $"aboard={world.Player.Hostages} loose={world.Hostages.Count}");
+
+        world.Restart();
+        Check("restart brings back the prison and empties the ship",
+            world.Prisons.Count == 1 && world.Hostages.Count == 0 && world.Player.Hostages == 0);
+    }
+    {
+        var (world, events, cfg) = Hover(FlatGround(), prison);
+        cfg.Gravity = 0f;
+        world.Player.Angle = MathF.PI;
+        Step(events, 10, fire);
+        world.Player.Angle = 0f;
+        Step(events, 200, none);
+        Check("hostages run under a flying ship but do not board it",
+            world.Hostages.Count == 3 && world.Player.Hostages == 0 && world.Hostages.All(h => MathF.Abs(h.Position.X - 200f) < 40f));
+    }
+    {
+        // A one-cell wall (32 px) between the prison at x = 200 and the ship at x = 400.
+        Terrain Walled()
+        {
+            var rows = new List<string>();
+            for (int r = 0; r < 20; r++)
+            {
+                rows.Add(r >= 18 ? new string('#', 20) : r == 17 ? "........#..........." + "...." : new string('.', 20));
+            }
+            return Terrain.FromRows(rows, 32f);
+        }
+
+        var (world, events, cfg) = Hover(Walled(), prison);
+        cfg.Gravity = 0f;
+        world.Player.Angle = MathF.PI;
+        Step(events, 10, fire);
+        world.Player.Angle = 0f;
+        world.Player.Position = new Vec2(400, 300);
+        Step(events, 240, none);
+        Check("a wall taller than the climb height stops hostages", world.Hostages.All(h => h.Position.X < 256f), $"x={world.Hostages[0].Position.X}");
+
+        var (world2, events2, cfg2) = Hover(Walled(), prison);
+        cfg2.Gravity = 0f;
+        cfg2.HostageClimb = 40f;
+        world2.Player.Angle = MathF.PI;
+        Step(events2, 10, fire);
+        world2.Player.Angle = 0f;
+        world2.Player.Position = new Vec2(400, 300);
+        Step(events2, 240, none);
+        Check("hostages that can climb the wall get over it", world2.Hostages.All(h => h.Position.X > 300f), $"x={world2.Hostages[0].Position.X}");
+        Check("a hostage on top of the wall stands on it", world2.Hostages.All(h => h.Position.Y + h.Radius <= GroundTop + 0.5f));
+    }
+    {
+        var dump = Spawn(UnitType.FuelDump, 340, GroundTop, ("Fuel", 30));
+        var (world, events, cfg) = Make(FlatGround(), new Vec2(300, GroundTop - cfg0().ShipRadius - 8f));
+        world.LoadUnits(new[] { dump });
+        Check("a fuel dump is placed with the fuel it was given", world.FuelDumps.Count == 1 && Near(world.FuelDumps[0].Fuel, 30f));
+        Step(events, 30, none);
+        world.Player.AddFuel(-60f);
+        Check("test ship starts low on fuel", Near(world.Player.Fuel, 40f));
+        Step(events, 20, none);
+        Check("a landed ship near a dump is refuelled", world.Player.Fuel > 40f && world.FuelDumps[0].Fuel < 30f && world.FuelDumps[0].Refuelling);
+        Step(events, 120, none);
+        Check("a dump gives up only the fuel it holds", Near(world.Player.Fuel, 70f, 0.1f) && Near(world.FuelDumps[0].Fuel, 0f, 0.01f), $"ship={world.Player.Fuel} dump={world.FuelDumps[0].Fuel}");
+        Check("an empty dump stops refuelling", !world.FuelDumps[0].Refuelling);
+        world.Restart();
+        Check("restart refills the dump", Near(world.FuelDumps[0].Fuel, 30f));
+    }
+    {
+        var (world, events, cfg) = Make(FlatGround(), new Vec2(300, GroundTop - cfg0().ShipRadius - 8f));
+        world.LoadUnits(new[] { Spawn(UnitType.FuelDump, 340, GroundTop) });
+        Step(events, 30, none);
+        world.Player.AddFuel(-5f);
+        Step(events, 120, none);
+        Check("refuelling stops at a full tank", Near(world.Player.Fuel, cfg.MaxFuel) && Near(world.FuelDumps[0].Fuel, cfg.DefaultDumpFuel - 5f, 0.2f), $"dump={world.FuelDumps[0].Fuel}");
+    }
+    {
+        var (world, events, cfg) = Make(FlatGround(), new Vec2(300, GroundTop - cfg0().ShipRadius - 8f));
+        world.LoadUnits(new[] { Spawn(UnitType.FuelDump, 600, GroundTop) });
+        Step(events, 30, none);
+        world.Player.AddFuel(-50f);
+        Step(events, 60, none);
+        Check("a dump out of range does nothing", Near(world.Player.Fuel, 50f));
+    }
+    {
+        var (world, events, cfg) = Make(FlatGround(), new Vec2(300, 300));
+        cfg.Gravity = 0f;
+        world.LoadUnits(new[] { Spawn(UnitType.FuelDump, 300, GroundTop) });
+        world.Player.AddFuel(-50f);
+        Step(events, 60, none);
+        Check("a flying ship is not refuelled", Near(world.Player.Fuel, 50f));
+    }
+}
+
 Console.WriteLine("TileMap importer");
 {
     string? dir = AppContext.BaseDirectory;
@@ -334,20 +474,27 @@ Console.WriteLine("TileMap importer");
     {
         var level = TileMapImporter.ImportFile(file);
         Check("level name comes from the map properties", level.Name == "Rescue_Example", level.Name);
-        Check("terrain is 96 by 32 cells of 32 px", level.Terrain.Columns == 96 && level.Terrain.Rows == 32 && level.Terrain.CellSize == 32, $"{level.Terrain.Columns}x{level.Terrain.Rows}x{level.Terrain.CellSize}");
+        Check("terrain is 193 by 64 cells of 16 px", level.Terrain.Columns == 193 && level.Terrain.Rows == 64 && level.Terrain.CellSize == 16, $"{level.Terrain.Columns}x{level.Terrain.Rows}x{level.Terrain.CellSize}");
         Check("some terrain is solid", level.Terrain.HighestTerrainY < level.Terrain.HeightPx);
         Check("player start is found and clear of terrain", !level.Terrain.CircleHits(level.PlayerStart, new GameConfig().ShipRadius), $"{level.PlayerStart.X},{level.PlayerStart.Y}");
         var types = level.Units.Select(u => u.Type).ToHashSet();
         Check("units are read from spawn points",
-            level.Units.Count == 5 && types.Contains(UnitType.Graviton) && types.Contains(UnitType.Launcher) && types.Contains(UnitType.Prison) && types.Contains(UnitType.FuelDump) && types.Contains(UnitType.FlyingTurret),
+            level.Units.Count == 7 && types.Contains(UnitType.Graviton) && types.Contains(UnitType.Launcher) && types.Contains(UnitType.GunTurret) && types.Contains(UnitType.Prison) && types.Contains(UnitType.FuelDump) && types.Contains(UnitType.FlyingTurret) && types.Contains(UnitType.FlyingLauncher),
             string.Join(",", types));
-        Check("old 'Flyer Spawn' name gives a warning", level.Warnings.Any(w => w.Contains("Flyer")));
-        Check("art tiles are imported", level.Background.Count == 1910, $"{level.Background.Count}");
+        Check("the example map loads with no warnings", level.Warnings.Count == 0, string.Join("; ", level.Warnings));
+        Check("art tiles are imported", level.Background.Count == 1937, $"{level.Background.Count}");
         Check("first tileset id is applied", level.Tilesets.Count == 1 && level.Tilesets[0].Columns == 84 && level.Background.All(t => t.TileIndex >= 0 && t.TileIndex < 84 * 84), $"{level.Tilesets.Count}");
         Check("flip flags are decoded", level.Background.Count(t => t.FlipHorizontal) == 76 && level.Background.Count(t => t.FlipVertical) == 18 && level.Background.All(t => !t.FlipDiagonal),
             $"h={level.Background.Count(t => t.FlipHorizontal)} v={level.Background.Count(t => t.FlipVertical)}");
         Check("art is placed inside the map", level.Background.All(t => t.X >= 0 && t.Y >= 0 && t.X + t.Width <= level.Terrain.WidthPx + 0.5f && t.Y + t.Height <= level.Terrain.HeightPx + 0.5f));
-        Check("map with no Gravity property leaves settings unset", level.Settings is null);
+        Check("map Gravity and ThrustAccel properties become level settings", level.Settings is not null && Near(level.Settings.Gravity, 60f) && Near(level.Settings.ThrustAccel, 300f));
+        Check("collision cells line up with the art: every terrain art tile sits on a solid cell",
+            level.Background.Count(t => !level.Terrain.IsSolidAt(t.X + 1f, t.Y + 1f)) < 120, $"{level.Background.Count(t => !level.Terrain.IsSolidAt(t.X + 1f, t.Y + 1f))}");
+        Check("the ground starts below the spawn points of the prison and fuel dump", level.Terrain.IsSolidAt(1583, 933) && !level.Terrain.IsSolidAt(1583, 920) && level.Terrain.IsSolidAt(2739, 933) && !level.Terrain.IsSolidAt(2739, 920));
+        var w = new World(level.Terrain, new GameConfig(), new EventManager(), level.PlayerStart);
+        w.LoadUnits(level.Units);
+        Check("the example map gives one prison and one fuel dump", w.Prisons.Count == 1 && w.FuelDumps.Count == 1);
+        Check("they stand on the ground", Near(w.Prisons[0].Position.Y + w.Prisons[0].Radius, 925f, 0.5f));
     }
 
     string Minimal(string spawns, string extra = "", string collision = "[0,0,0,0]") =>
@@ -361,6 +508,9 @@ Console.WriteLine("TileMap importer");
     Check("minimal map imports", small.Units.Count == 1 && small.Units[0].Type == UnitType.GunTurret);
     Check("'Agression' is stored as Aggression", Near(small.Units[0].Setting("Aggression"), 3f));
     Check("map Gravity property sets level settings", small.Settings is not null && Near(small.Settings.Gravity, 50f) && Near(small.Settings.ThrustAccel, new GameConfig().ThrustAccel));
+
+    var mismatch = TileMapImporter.Import(Minimal(Player, extra: "\"tilesets\":[],").Replace("\"tilesets\":[],\"tilesets\":[],", "\"tilesets\":[],"), "x");
+    Check("a map with no art has no mismatch warning", mismatch.Warnings.Count == 0);
 
     static bool Throws(Action a) { try { a(); return false; } catch (LevelFormatException) { return true; } }
     Check("missing player start is an error", Throws(() => TileMapImporter.Import(Minimal(""))));
