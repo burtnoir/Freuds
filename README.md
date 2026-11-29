@@ -82,6 +82,8 @@ How it follows the design doc:
 
 ## Tuning
 
+Controls ramp rather than switch: the engine builds to full thrust over `ThrustRampUp` (0.25 s) and fades over `ThrustRampDown` (0.15 s), and fuel burn follows the thrust level. Turning builds at `RotationAccel` up to `RotationSpeed` and dies away at `RotationBrake`. Setting a ramp to 0 gives the old instant response, and `RotationBrake` 0 lets the ship keep spinning. The flame length follows the thrust level.
+
 All physics numbers (gravity, thrust, fuel burn, landing limits, bolt speed and so on) are in `src/Freuds.Core/Model/GameConfig.cs`. They are first guesses. Gravity and engine thrust are also per-level: see `LevelSettings` and `DemoLevel.Settings` (level 1 uses half the default gravity and 20 percent more thrust). The landing area rule (`Terrain.IsFlatLandingSpot`) is also a placeholder until levels mark pads.
 
 ## Not done yet

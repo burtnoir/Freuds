@@ -82,6 +82,7 @@ public sealed class GameView
         ship.Position = player.Position;
         ship.Angle = player.Angle;
         ship.Thrusting = player.Thrusting;
+        ship.ThrustLevel = player.ThrustLevel;
         ship.ShipLook = player.State switch
         {
             ShipState.Landed => ShipLook.Landed,
@@ -299,7 +300,7 @@ public sealed class GameView
         if (sprite.Thrusting)
         {
             var baseMid = centre + Rotate(new Vector2(0f, r), sprite.Angle);
-            var flame = centre + Rotate(new Vector2(0f, r * 2.2f), sprite.Angle);
+            var flame = centre + Rotate(new Vector2(0f, r * (1f + 1.2f * sprite.ThrustLevel)), sprite.Angle);
             DrawLine(batch, baseMid, flame, Color.Orange, 4f);
         }
     }

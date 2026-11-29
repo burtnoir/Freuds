@@ -13,7 +13,20 @@ public sealed class GameConfig
     public float ThrustAccel { get; set; } = 300f;
 
     /// <summary>Rotation speed in radians per second.</summary>
+    /// <summary>Fastest the ship can turn, in radians per second.</summary>
     public float RotationSpeed { get; set; } = 3.0f;
+
+    /// <summary>How quickly the turn rate builds while a rotate key is held, in radians per second squared.</summary>
+    public float RotationAccel { get; set; } = 10f;
+
+    /// <summary>How quickly the turn rate dies away once the keys are released. 0 means the ship keeps spinning.</summary>
+    public float RotationBrake { get; set; } = 15f;
+
+    /// <summary>Seconds for the engine to build from off to full thrust while the key is held. 0 means instant.</summary>
+    public float ThrustRampUp { get; set; } = 0.25f;
+
+    /// <summary>Seconds for the engine to die from full thrust to off after the key is released. 0 means instant.</summary>
+    public float ThrustRampDown { get; set; } = 0.15f;
 
     public float MaxFuel { get; set; } = 100f;
 

@@ -13,6 +13,7 @@ public enum ShipState
 public sealed class Ship : MobileElement
 {
     private float _maxFuel;
+    private float _turnRate;
     private float _fireCooldown;
     private bool _touchingCeiling;
     private float _ceilingTimeLeft;
@@ -20,6 +21,12 @@ public sealed class Ship : MobileElement
     public ShipState State { get; private set; } = ShipState.Flying;
     public float Fuel { get; private set; }
     public bool Thrusting { get; private set; }
+
+    /// <summary>How hard the engine is working, 0 to 1. It builds while the key is held and fades after.</summary>
+    public float ThrustLevel { get; private set; }
+
+    /// <summary>Current turn rate in radians per second. Positive is clockwise.</summary>
+    public float TurnRate => _turnRate;
 
     /// <summary>Hostages on board. They stay aboard until the mother ship takes them.</summary>
     public int Hostages { get; private set; }
@@ -42,10 +49,19 @@ public sealed class Ship : MobileElement
         _maxFuel = config.MaxFuel;
         State = ShipState.Flying;
         Thrusting = false;
+        ThrustLevel = 0f;
+        _turnRate = 0f;
         _fireCooldown = 0f;
         _touchingCeiling = false;
         _ceilingTimeLeft = 0f;
     }
+
+    private static float MoveToward(float value, float target, float maxStep) =>
+        value < target ? MathF.Min(value + maxStep, target) : MathF.Max(value - maxStep, target);
+
+    /// <summary>Moves value towards target taking rampTime seconds to cover 0 to 1. A ramp time of 0 is instant.</summary>
+    private static float Approach(float value, float target, float rampTime, float dt) =>
+        rampTime <= 0f ? target : MoveToward(value, target, dt / rampTime);
 
     /// <summary>Adds fuel, never above the tank size.</summary>
     public void AddFuel(float amount) => Fuel = MathF.Min(_maxFuel, Fuel + amount);
@@ -57,17 +73,29 @@ public sealed class Ship : MobileElement
         if (State == ShipState.Crashed)
         {
             Thrusting = false;
+            ThrustLevel = 0f;
+            _turnRate = 0f;
             return;
         }
 
         var cfg = world.Config;
         var input = world.Input;
 
-        Thrusting = input.Thrust && Fuel > 0f;
+        // The engine builds up while the key is held and fades after it is released.
+        bool burning = input.Thrust && Fuel > 0f;
+        ThrustLevel = Approach(ThrustLevel, burning ? 1f : 0f, burning ? cfg.ThrustRampUp : cfg.ThrustRampDown, dt);
+        Thrusting = ThrustLevel > 0.01f && Fuel > 0f;
         if (Thrusting)
         {
-            Fuel = MathF.Max(0f, Fuel - cfg.FuelBurnRate * dt);
-            if (State == ShipState.Landed)
+            Fuel = MathF.Max(0f, Fuel - cfg.FuelBurnRate * ThrustLevel * dt);
+            if (Fuel <= 0f)
+            {
+                // The tank is empty, so the engine cuts out at once.
+                ThrustLevel = 0f;
+                Thrusting = false;
+            }
+            // A landed ship lifts off once the engine out-pulls gravity.
+            if (State == ShipState.Landed && ThrustLevel * cfg.ThrustAccel > cfg.Gravity)
             {
                 State = ShipState.Flying;
             }
@@ -75,13 +103,22 @@ public sealed class Ship : MobileElement
 
         if (State == ShipState.Flying)
         {
+            // The turn rate builds while a rotate key is held and dies away after it is released.
             float turn = (input.RotateRight ? 1f : 0f) - (input.RotateLeft ? 1f : 0f);
-            Angle = NormalizeAngle(Angle + turn * cfg.RotationSpeed * dt);
+            if (turn != 0f)
+            {
+                _turnRate = MoveToward(_turnRate, turn * cfg.RotationSpeed, cfg.RotationAccel <= 0f ? float.MaxValue : cfg.RotationAccel * dt);
+            }
+            else
+            {
+                _turnRate = MoveToward(_turnRate, 0f, cfg.RotationBrake * dt);
+            }
+            Angle = NormalizeAngle(Angle + _turnRate * dt);
 
             var accel = new Vec2(0f, cfg.Gravity);
             if (Thrusting)
             {
-                accel += Vec2.FromAngle(Angle) * cfg.ThrustAccel;
+                accel += Vec2.FromAngle(Angle) * (cfg.ThrustAccel * ThrustLevel);
             }
 
             Velocity += accel * dt;
@@ -94,6 +131,11 @@ public sealed class Ship : MobileElement
             {
                 ResolveContact(world);
             }
+        }
+
+        if (State != ShipState.Flying)
+        {
+            _turnRate = 0f;
         }
 
         _fireCooldown = MathF.Max(0f, _fireCooldown - dt);

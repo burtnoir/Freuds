@@ -19,6 +19,7 @@ public sealed class Sprite
     public float Angle;
     public ShipLook ShipLook;
     public bool Thrusting;
+    public float ThrustLevel;
     public float Radius;
 
     /// <summary>Fuel dump: fraction of its fuel left. Hostage: 1 when running, 0 when standing.</summary>

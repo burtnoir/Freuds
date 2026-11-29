@@ -111,12 +111,12 @@ Console.WriteLine("Ship flight");
     var (world, events, cfg) = Make(FlatGround(), new Vec2(300, 400));
     Step(events, 30, thrust);
     Check("upright thrust beats gravity and climbs", world.Player.Velocity.Y < 0f, $"vy={world.Player.Velocity.Y}");
-    Check("burning the engine uses fuel", Near(world.Player.Fuel, cfg.MaxFuel - cfg.FuelBurnRate * 0.5f, 0.1f), $"fuel={world.Player.Fuel}");
+    Check("burning the engine uses fuel, less while it is still building up", Near(world.Player.Fuel, cfg.MaxFuel - cfg.FuelBurnRate * (0.5f - cfg.ThrustRampUp / 2f), 0.3f), $"fuel={world.Player.Fuel}");
 }
 {
     var (w2, e2, cfg2) = Make(FlatGround(), new Vec2(300, 100));
     cfg2.FuelBurnRate = 1000f;
-    Step(e2, 8, thrust);
+    Step(e2, 20, thrust);
     float before = w2.Player.Velocity.Y;
     Check("fuel runs out", w2.Player.Fuel == 0f);
     Step(e2, 10, thrust);
@@ -124,10 +124,37 @@ Console.WriteLine("Ship flight");
 }
 {
     var (world, events, cfg) = Make(FlatGround(), new Vec2(300, 100));
-    Step(events, 30, new PlayerInputEvent(false, true, false, false));
-    Check("rotate right turns clockwise", Near(world.Player.Angle, cfg.RotationSpeed * 0.5f, 0.05f), $"a={world.Player.Angle}");
-    Step(events, 30, new PlayerInputEvent(true, false, false, false));
-    Check("rotate left turns back", Near(world.Player.Angle, 0f, 0.05f), $"a={world.Player.Angle}");
+    var right = new PlayerInputEvent(false, true, false, false);
+    var left = new PlayerInputEvent(true, false, false, false);
+    Step(events, 6, right);
+    Check("turning builds up while the key is held", world.Player.TurnRate > 0.5f && world.Player.TurnRate < cfg.RotationSpeed - 0.5f, $"rate={world.Player.TurnRate}");
+    Step(events, 24, right);
+    Check("the turn rate stops building at the top speed", Near(world.Player.TurnRate, cfg.RotationSpeed, 0.001f));
+    Check("rotate right turns clockwise", world.Player.Angle > 0.5f && world.Player.Angle < cfg.RotationSpeed * 0.5f, $"a={world.Player.Angle}");
+    Step(events, 30, none);
+    float settled = world.Player.Angle;
+    Check("turning dies away after the key is released", Near(world.Player.TurnRate, 0f, 0.001f));
+    Step(events, 30, none);
+    Check("the ship holds its heading once the turn has stopped", Near(world.Player.Angle, settled, 0.001f));
+    Step(events, 60, left);
+    Check("rotate left turns the other way", world.Player.TurnRate < 0f && world.Player.Angle < settled, $"a={world.Player.Angle}");
+}
+{
+    var (world, events, cfg) = Make(FlatGround(), new Vec2(300, 100));
+    Step(events, 6, thrust);
+    Check("engine thrust builds while the key is held", world.Player.ThrustLevel > 0.2f && world.Player.ThrustLevel < 0.7f, $"level={world.Player.ThrustLevel}");
+    Step(events, 24, thrust);
+    Check("the engine reaches full thrust", Near(world.Player.ThrustLevel, 1f, 0.001f));
+    Step(events, 15, none);
+    Check("the engine fades out after the key is released", Near(world.Player.ThrustLevel, 0f, 0.001f) && !world.Player.Thrusting);
+}
+{
+    var (world, events, cfg) = Make(FlatGround(), new Vec2(300, 100));
+    cfg.RotationAccel = 0f;
+    cfg.RotationBrake = 0f;
+    cfg.ThrustRampUp = 0f;
+    Step(events, 1, new PlayerInputEvent(false, true, true, false));
+    Check("zero ramp settings give the old instant response", Near(world.Player.TurnRate, cfg.RotationSpeed, 0.001f) && Near(world.Player.ThrustLevel, 1f, 0.001f));
 }
 {
     var (world, events, _) = Make(FlatGround(), new Vec2(300, 100));
