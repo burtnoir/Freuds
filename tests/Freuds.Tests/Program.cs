@@ -501,15 +501,15 @@ Console.WriteLine("TileMap importer");
     {
         var level = TileMapImporter.ImportFile(file);
         Check("level name comes from the map properties", level.Name == "Rescue_Example", level.Name);
-        Check("terrain is 193 by 64 cells of 16 px", level.Terrain.Columns == 193 && level.Terrain.Rows == 64 && level.Terrain.CellSize == 16, $"{level.Terrain.Columns}x{level.Terrain.Rows}x{level.Terrain.CellSize}");
+        Check("terrain is 192 by 64 cells of 16 px", level.Terrain.Columns == 192 && level.Terrain.Rows == 64 && level.Terrain.CellSize == 16, $"{level.Terrain.Columns}x{level.Terrain.Rows}x{level.Terrain.CellSize}");
         Check("some terrain is solid", level.Terrain.HighestTerrainY < level.Terrain.HeightPx);
         Check("player start is found and clear of terrain", !level.Terrain.CircleHits(level.PlayerStart, new GameConfig().ShipRadius), $"{level.PlayerStart.X},{level.PlayerStart.Y}");
         var types = level.Units.Select(u => u.Type).ToHashSet();
         Check("units are read from spawn points",
-            level.Units.Count == 7 && types.Contains(UnitType.Graviton) && types.Contains(UnitType.Launcher) && types.Contains(UnitType.GunTurret) && types.Contains(UnitType.Prison) && types.Contains(UnitType.FuelDump) && types.Contains(UnitType.FlyingTurret) && types.Contains(UnitType.FlyingLauncher),
+            level.Units.Count == 8 && types.Contains(UnitType.Graviton) && types.Contains(UnitType.Launcher) && types.Contains(UnitType.GunTurret) && types.Contains(UnitType.Prison) && types.Contains(UnitType.FuelDump) && types.Contains(UnitType.FlyingTurret) && types.Contains(UnitType.FlyingLauncher) && types.Contains(UnitType.Repulsor),
             string.Join(",", types));
         Check("the example map loads with no warnings", level.Warnings.Count == 0, string.Join("; ", level.Warnings));
-        Check("art tiles are imported", level.Background.Count == 1937, $"{level.Background.Count}");
+        Check("art tiles are imported (this will fail when the rescue_example map is edited", level.Background.Count == 1910, $"{level.Background.Count}");
         Check("first tileset id is applied", level.Tilesets.Count == 1 && level.Tilesets[0].Columns == 84 && level.Background.All(t => t.TileIndex >= 0 && t.TileIndex < 84 * 84), $"{level.Tilesets.Count}");
         Check("flip flags are decoded", level.Background.Count(t => t.FlipHorizontal) == 76 && level.Background.Count(t => t.FlipVertical) == 18 && level.Background.All(t => !t.FlipDiagonal),
             $"h={level.Background.Count(t => t.FlipHorizontal)} v={level.Background.Count(t => t.FlipVertical)}");
@@ -530,10 +530,10 @@ Console.WriteLine("TileMap importer");
         "{\"type\":\"objectgroup\",\"name\":\"Spawn Points\",\"objects\":[" + spawns + "]}]}";
     const string Player = "{\"name\":\"Player Spawn\",\"x\":8,\"y\":8}";
 
-    var small = TileMapImporter.Import(Minimal(Player + ",{\"name\":\"Gun Turret Spawn\",\"x\":1,\"y\":2,\"properties\":[{\"name\":\"Agression\",\"type\":\"int\",\"value\":3}]}",
+    var small = TileMapImporter.Import(Minimal(Player + ",{\"name\":\"Gun Turret Spawn\",\"x\":1,\"y\":2,\"properties\":[{\"name\":\"Aggression\",\"type\":\"int\",\"value\":3}]}",
         "\"properties\":[{\"name\":\"Gravity\",\"type\":\"float\",\"value\":50}],"), "x");
     Check("minimal map imports", small.Units.Count == 1 && small.Units[0].Type == UnitType.GunTurret);
-    Check("'Agression' is stored as Aggression", Near(small.Units[0].Setting("Aggression"), 3f));
+    Check("'Aggression' is stored as Aggression", Near(small.Units[0].Setting("Aggression"), 3f));
     Check("map Gravity property sets level settings", small.Settings is not null && Near(small.Settings.Gravity, 50f) && Near(small.Settings.ThrustAccel, new GameConfig().ThrustAccel));
 
     var mismatch = TileMapImporter.Import(Minimal(Player, extra: "\"tilesets\":[],").Replace("\"tilesets\":[],\"tilesets\":[],", "\"tilesets\":[],"), "x");

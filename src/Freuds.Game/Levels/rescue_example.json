@@ -24845,358 +24845,6 @@
                  "width":16,
                  "x":3056,
                  "y":1024
-                }, 
-                {
-                 "gid":6229,
-                 "height":16,
-                 "id":1919,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":90,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":672
-                }, 
-                {
-                 "gid":2942,
-                 "height":16,
-                 "id":1921,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":787.333333333333
-                }, 
-                {
-                 "gid":2942,
-                 "height":16,
-                 "id":1922,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":752
-                }, 
-                {
-                 "gid":2942,
-                 "height":16,
-                 "id":1923,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":736
-                }, 
-                {
-                 "gid":2942,
-                 "height":16,
-                 "id":1924,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":704
-                }, 
-                {
-                 "gid":2942,
-                 "height":16,
-                 "id":1925,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":720
-                }, 
-                {
-                 "gid":5219,
-                 "height":16,
-                 "id":1926,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":768
-                }, 
-                {
-                 "gid":5219,
-                 "height":16,
-                 "id":1927,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":784
-                }, 
-                {
-                 "gid":5219,
-                 "height":16,
-                 "id":1928,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3068,
-                 "y":924
-                }, 
-                {
-                 "gid":5219,
-                 "height":16,
-                 "id":1929,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":804
-                },
-            
-                {
-                 "gid":5219,
-                 "height":16,
-                 "id":1930,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":800
-                }, 
-                {
-                 "gid":5219,
-                 "height":16,
-                 "id":1931,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":800
-                }, 
-                {
-                 "gid":5219,
-                 "height":16,
-                 "id":1932,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":816
-                }, 
-                {
-                 "gid":5219,
-                 "height":16,
-                 "id":1933,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":832
-                }, 
-                {
-                 "gid":5219,
-                 "height":16,
-                 "id":1934,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":848
-                }, 
-                {
-                 "gid":5219,
-                 "height":16,
-                 "id":1935,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":864
-                }, 
-                {
-                 "gid":5219,
-                 "height":16,
-                 "id":1936,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":880
-                }, 
-                {
-                 "gid":5219,
-                 "height":16,
-                 "id":1937,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":896
-                }, 
-                {
-                 "gid":5219,
-                 "height":16,
-                 "id":1938,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":912
-                }, 
-                {
-                 "gid":5219,
-                 "height":16,
-                 "id":1939,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":928
-                }, 
-                {
-                 "gid":5219,
-                 "height":16,
-                 "id":1940,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":944
-                }, 
-                {
-                 "gid":5219,
-                 "height":16,
-                 "id":1941,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":960
-                }, 
-                {
-                 "gid":5295,
-                 "height":16,
-                 "id":1942,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":996
-                }, 
-                {
-                 "gid":5295,
-                 "height":16,
-                 "id":1943,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":980
-                }, 
-                {
-                 "gid":5295,
-                 "height":16,
-                 "id":1944,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":976
-                }, 
-                {
-                 "gid":5295,
-                 "height":16,
-                 "id":1945,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":1008
-                }, 
-                {
-                 "gid":5295,
-                 "height":16,
-                 "id":1946,
-                 "name":"",
-                 "opacity":1,
-                 "rotation":0,
-                 "type":"",
-                 "visible":true,
-                 "width":16,
-                 "x":3072,
-                 "y":1024
                 }],
          "opacity":1,
          "properties":[
@@ -25332,8 +24980,8 @@
                  "type":"spawn",
                  "visible":true,
                  "width":0,
-                 "x":144,
-                 "y":112
+                 "x":896,
+                 "y":260
                 }, 
                 {
                  "height":0,
@@ -25345,12 +24993,12 @@
                         {
                          "name":"Strength",
                          "type":"float",
-                         "value":0
+                         "value":120
                         }, 
                         {
                          "name":"TriggerRange",
                          "type":"int",
-                         "value":0
+                         "value":200
                         }, 
                         {
                          "name":"layerId",
@@ -25362,7 +25010,7 @@
                  "visible":true,
                  "width":0,
                  "x":1678,
-                 "y":342
+                 "y":320
                 }, 
                 {
                  "height":0,
@@ -25374,12 +25022,12 @@
                         {
                          "name":"Aggression",
                          "type":"float",
-                         "value":0
+                         "value":1
                         }, 
                         {
                          "name":"TriggerRange",
                          "type":"int",
-                         "value":0
+                         "value":400
                         }, 
                         {
                          "name":"layerId",
@@ -25403,12 +25051,12 @@
                         {
                          "name":"Aggression",
                          "type":"float",
-                         "value":0
+                         "value":1
                         }, 
                         {
                          "name":"TriggerRange",
                          "type":"int",
-                         "value":0
+                         "value":200
                         }, 
                         {
                          "name":"layerId",
@@ -25432,12 +25080,12 @@
                         {
                          "name":"Aggression",
                          "type":"float",
-                         "value":0
+                         "value":2
                         }, 
                         {
                          "name":"TriggerRange",
                          "type":"int",
-                         "value":0
+                         "value":400
                         }, 
                         {
                          "name":"layerId",
@@ -25461,12 +25109,12 @@
                         {
                          "name":"Aggression",
                          "type":"float",
-                         "value":0
+                         "value":2
                         }, 
                         {
                          "name":"TriggerRange",
                          "type":"int",
-                         "value":0
+                         "value":200
                         }, 
                         {
                          "name":"layerId",
@@ -25477,8 +25125,8 @@
                  "type":"spawn",
                  "visible":true,
                  "width":0,
-                 "x":1777,
-                 "y":180
+                 "x":1756,
+                 "y":176
                 }, 
                 {
                  "height":0,
@@ -25490,7 +25138,7 @@
                         {
                          "name":"Captives",
                          "type":"int",
-                         "value":0
+                         "value":4
                         }, 
                         {
                          "name":"layerId",
@@ -25514,7 +25162,7 @@
                         {
                          "name":"Fuel",
                          "type":"int",
-                         "value":0
+                         "value":1000
                         }, 
                         {
                          "name":"layerId",
@@ -25527,6 +25175,35 @@
                  "width":0,
                  "x":2739,
                  "y":925
+                }, 
+                {
+                 "height":0,
+                 "id":1947,
+                 "name":"Repulsor Spawn",
+                 "opacity":1,
+                 "point":true,
+                 "properties":[
+                        {
+                         "name":"Strength",
+                         "type":"float",
+                         "value":110
+                        }, 
+                        {
+                         "name":"TriggerRange",
+                         "type":"int",
+                         "value":150
+                        }, 
+                        {
+                         "name":"layerId",
+                         "type":"string",
+                         "value":"layer-local-6"
+                        }],
+                 "rotation":0,
+                 "type":"spawn",
+                 "visible":true,
+                 "width":0,
+                 "x":1312,
+                 "y":928
                 }],
          "opacity":1,
          "type":"objectgroup",
@@ -25535,7 +25212,7 @@
          "y":0
         }],
  "nextlayerid":4,
- "nextobjectid":1947,
+ "nextobjectid":1948,
  "orientation":"orthogonal",
  "properties":[
         {
