@@ -77,6 +77,52 @@ public sealed class GameView
             sprite.Amount = hostage.Direction != 0 ? 1f : 0f;
         }
 
+        foreach (var turret in _world.GunTurrets)
+        {
+            var sprite = _sprites.Next();
+            sprite.Kind = SpriteKind.GunTurret;
+            sprite.Position = turret.Position;
+            sprite.Radius = turret.Radius;
+            sprite.Angle = turret.Angle;
+            sprite.Active = turret.Tracking;
+        }
+
+        foreach (var launcher in _world.Launchers)
+        {
+            var sprite = _sprites.Next();
+            sprite.Kind = SpriteKind.Launcher;
+            sprite.Position = launcher.Position;
+            sprite.Radius = launcher.Radius;
+        }
+
+        foreach (var field in _world.FieldUnits)
+        {
+            var sprite = _sprites.Next();
+            sprite.Kind = SpriteKind.Field;
+            sprite.Position = field.Position;
+            sprite.Radius = field.Radius;
+            sprite.Range = field.Range;
+            sprite.Repels = field.Repels;
+            sprite.Active = field.Active;
+        }
+
+        foreach (var missile in _world.Missiles)
+        {
+            var sprite = _sprites.Next();
+            sprite.Kind = SpriteKind.Missile;
+            sprite.Position = missile.Position;
+            sprite.Radius = missile.Radius;
+            sprite.Angle = missile.Angle;
+        }
+
+        foreach (var shot in _world.EnemyBolts)
+        {
+            var sprite = _sprites.Next();
+            sprite.Kind = SpriteKind.EnemyBolt;
+            sprite.Position = shot.Position;
+            sprite.Radius = shot.Radius;
+        }
+
         var ship = _sprites.Next();
         ship.Kind = SpriteKind.Ship;
         ship.Position = player.Position;
@@ -138,6 +184,21 @@ public sealed class GameView
                     break;
                 case SpriteKind.Hostage:
                     DrawHostage(batch, sprite);
+                    break;
+                case SpriteKind.GunTurret:
+                    DrawGunTurret(batch, sprite);
+                    break;
+                case SpriteKind.Launcher:
+                    DrawLauncher(batch, sprite);
+                    break;
+                case SpriteKind.Field:
+                    DrawField(batch, sprite);
+                    break;
+                case SpriteKind.Missile:
+                    DrawMissile(batch, sprite);
+                    break;
+                case SpriteKind.EnemyBolt:
+                    DrawEnemyBolt(batch, sprite);
                     break;
             }
         }
@@ -221,8 +282,8 @@ public sealed class GameView
                 continue;
             }
 
-            // Prisons and fuel dumps are real objects now, drawn from the model.
-            if (unit.Type is UnitType.Prison or UnitType.FuelDump)
+            // These are real objects now, drawn from the model.
+            if (unit.Type is UnitType.Prison or UnitType.FuelDump or UnitType.GunTurret or UnitType.Launcher or UnitType.Graviton or UnitType.Repulsor)
             {
                 continue;
             }
@@ -345,6 +406,67 @@ public sealed class GameView
             var ship = new Vector2(ScreenX(sprite.Target.X), ScreenY(sprite.Target.Y));
             DrawLine(batch, new Vector2(cx, cy), ship, new Color(230, 90, 60), 3f);
         }
+    }
+
+    private void DrawGunTurret(SpriteBatch batch, Sprite sprite)
+    {
+        var centre = new Vector2(ScreenX(sprite.Position.X), ScreenY(sprite.Position.Y));
+        int size = (int)(sprite.Radius * 2f);
+        batch.Draw(_pixel, new Rectangle((int)centre.X - size / 2, (int)centre.Y - size / 2, size, size), new Color(100, 55, 55));
+        var barrel = centre + Rotate(new Vector2(0f, -sprite.Radius * 1.7f), sprite.Angle);
+        DrawLine(batch, centre, barrel, sprite.Active ? Color.Red : new Color(190, 150, 150), 5f);
+        batch.Draw(_pixel, new Rectangle((int)centre.X - 4, (int)centre.Y - 4, 8, 8), new Color(40, 30, 30));
+    }
+
+    private void DrawLauncher(SpriteBatch batch, Sprite sprite)
+    {
+        float cx = ScreenX(sprite.Position.X);
+        float cy = ScreenY(sprite.Position.Y);
+        int size = (int)(sprite.Radius * 2f);
+        batch.Draw(_pixel, new Rectangle((int)cx - size / 2, (int)cy - size / 2, size, size), new Color(90, 70, 40));
+        batch.Draw(_pixel, new Rectangle((int)cx - 4, (int)cy - size / 2 - 8, 8, 16), Color.Orange);
+    }
+
+    private void DrawField(SpriteBatch batch, Sprite sprite)
+    {
+        var colour = sprite.Repels ? new Color(240, 140, 60) : new Color(170, 90, 240);
+        float cx = ScreenX(sprite.Position.X);
+        float cy = ScreenY(sprite.Position.Y);
+        int size = (int)(sprite.Radius * 2f);
+        batch.Draw(_pixel, new Rectangle((int)cx - size / 2, (int)cy - size / 2, size, size), colour);
+        batch.Draw(_pixel, new Rectangle((int)cx - size / 4, (int)cy - size / 4, size / 2, size / 2), new Color(20, 20, 30));
+
+        if (!sprite.Active)
+        {
+            return;
+        }
+
+        // The field ring shows how far it reaches while the ship is inside it.
+        const int segments = 48;
+        Vector2 previous = new Vector2(cx + sprite.Range, cy);
+        for (int i = 1; i <= segments; i++)
+        {
+            float a = i * MathF.PI * 2f / segments;
+            var next = new Vector2(cx + MathF.Cos(a) * sprite.Range, cy + MathF.Sin(a) * sprite.Range);
+            DrawLine(batch, previous, next, colour, 2f);
+            previous = next;
+        }
+    }
+
+    private void DrawMissile(SpriteBatch batch, Sprite sprite)
+    {
+        var centre = new Vector2(ScreenX(sprite.Position.X), ScreenY(sprite.Position.Y));
+        var nose = centre + Rotate(new Vector2(0f, -sprite.Radius * 1.8f), sprite.Angle);
+        var tail = centre + Rotate(new Vector2(0f, sprite.Radius * 1.8f), sprite.Angle);
+        DrawLine(batch, tail, nose, Color.OrangeRed, 5f);
+        var flame = centre + Rotate(new Vector2(0f, sprite.Radius * 3.2f), sprite.Angle);
+        DrawLine(batch, tail, flame, Color.Yellow, 3f);
+    }
+
+    private void DrawEnemyBolt(SpriteBatch batch, Sprite sprite)
+    {
+        int size = (int)(sprite.Radius * 2f);
+        batch.Draw(_pixel, new Rectangle((int)(ScreenX(sprite.Position.X) - size / 2f), (int)(ScreenY(sprite.Position.Y) - size / 2f), size, size), Color.Red);
     }
 
     private void DrawHostage(SpriteBatch batch, Sprite sprite)

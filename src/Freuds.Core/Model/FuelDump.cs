@@ -1,7 +1,7 @@
 namespace Freuds.Core.Model;
 
 /// <summary>A store of fuel. A landed ship nearby is refuelled from it until the dump is empty.</summary>
-public sealed class FuelDump : ScreenElement
+public sealed class FuelDump : Structure
 {
     public float Capacity { get; }
     public float Fuel { get; private set; }

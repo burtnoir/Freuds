@@ -486,6 +486,187 @@ Console.WriteLine("Prisons, hostages and fuel dumps");
     }
 }
 
+Console.WriteLine("Solid and destroyable structures, turrets, launchers, gravitons and repulsors");
+{
+    UnitSpawn Unit(UnitType type, float x, float y, params (string, double)[] settings) => new()
+    {
+        Type = type,
+        Name = type + " Spawn",
+        Position = new Vec2(x, y),
+        Settings = settings.ToDictionary(t => t.Item1, t => t.Item2),
+    };
+
+    (World world, EventManager events, GameConfig cfg) Setup(Vec2 shipAt, float gravity, params UnitSpawn[] units)
+    {
+        var made = Make(FlatGround(), shipAt);
+        made.cfg.Gravity = gravity;
+        made.world.LoadUnits(units);
+        return made;
+    }
+
+    Terrain WithWall()
+    {
+        var rows = new List<string>();
+        for (int r = 0; r < 20; r++)
+        {
+            rows.Add(r >= 18 ? new string('#', 20) : r >= 10 ? "........#..........." + "...." : new string('.', 20));
+        }
+        return Terrain.FromRows(rows, 32f);
+    }
+
+    // Solid structures.
+    foreach (var type in new[] { UnitType.Prison, UnitType.FuelDump, UnitType.GunTurret, UnitType.Launcher, UnitType.Graviton })
+    {
+        var (world, events, cfg) = Setup(new Vec2(200, 520), 20f, Unit(type, 200, GroundTop, ("TriggerRange", 1)));
+        Step(events, 90, none);
+        Check($"flying into a {type} destroys the ship", world.Player.State == ShipState.Crashed, $"state={world.Player.State}");
+    }
+
+    // Destroyable structures. The ship hovers above x = 200 facing down.
+    {
+        var (world, events, cfg) = Setup(new Vec2(200, 500), 0f, Unit(UnitType.FuelDump, 200, GroundTop));
+        world.Player.Angle = MathF.PI;
+        Step(events, 1, fire);
+        Step(events, 6, none);
+        Check("one bolt damages a fuel dump but does not destroy it", world.FuelDumps.Count == 1 && world.FuelDumps[0].HitPoints == cfg.FuelDumpHitPoints - 1, $"hp={world.FuelDumps.FirstOrDefault()?.HitPoints}");
+        Step(events, 20, none);
+        Step(events, 1, fire);
+        Step(events, 6, none);
+        Check("a second bolt destroys the fuel dump", world.FuelDumps.Count == 0);
+    }
+    {
+        var (world, events, cfg) = Setup(new Vec2(200, 500), 0f, Unit(UnitType.Graviton, 200, GroundTop));
+        world.Player.Angle = MathF.PI;
+        for (int i = 0; i < 4; i++)
+        {
+            Step(events, 1, fire);
+            Step(events, 12, none);
+        }
+        Check("a graviton stops bolts but cannot be destroyed", world.FieldUnits.Count == 1 && world.Bolts.Count == 0);
+    }
+
+    // Gravitons and repulsors.
+    {
+        var (world, events, cfg) = Setup(new Vec2(300, 300), 0f, Unit(UnitType.Graviton, 400, GroundTop, ("Strength", 100), ("TriggerRange", 300)));
+        Step(events, 30, none);
+        Check("a graviton in range pulls the ship towards it", world.FieldUnits[0].Active && world.Player.Velocity.X > 10f && world.Player.Velocity.Y > 10f, $"v={world.Player.Velocity.X},{world.Player.Velocity.Y}");
+        Check("the pull is the unit's strength", Near(world.Player.Velocity.Length, 50f, 3f), $"speed={world.Player.Velocity.Length}");
+    }
+    {
+        var (world, events, cfg) = Setup(new Vec2(100, 100), 0f, Unit(UnitType.Graviton, 400, GroundTop, ("Strength", 100), ("TriggerRange", 300)));
+        Step(events, 30, none);
+        Check("a graviton out of range does nothing", !world.FieldUnits[0].Active && world.Player.Velocity.Length < 0.001f);
+    }
+    {
+        var (world, events, cfg) = Setup(new Vec2(300, 300), 0f, Unit(UnitType.Repulsor, 400, GroundTop, ("Strength", 100), ("TriggerRange", 300)));
+        Step(events, 30, none);
+        Check("a repulsor pushes the ship away", world.Player.Velocity.X < -10f && world.Player.Velocity.Y < -10f, $"v={world.Player.Velocity.X},{world.Player.Velocity.Y}");
+    }
+    {
+        var (world, events, cfg) = Setup(new Vec2(300, GroundTop - 20f), 120f);
+        Step(events, 30, none);
+        Check("test ship starts landed", world.Player.State == ShipState.Landed);
+        world.LoadUnits(new[] { Unit(UnitType.Graviton, 300, 400, ("Strength", 200), ("TriggerRange", 300)) });
+        Step(events, 20, none);
+        Check("a graviton stronger than gravity lifts a landed ship", world.Player.State == ShipState.Flying && world.Player.Velocity.Y < 0f);
+    }
+    {
+        var (world, events, cfg) = Setup(new Vec2(300, GroundTop - 20f), 120f);
+        Step(events, 30, none);
+        world.LoadUnits(new[] { Unit(UnitType.Graviton, 300, 400, ("Strength", 50), ("TriggerRange", 300)) });
+        Step(events, 80, none);
+        Check("a weaker graviton leaves a landed ship where it is", world.Player.State == ShipState.Landed);
+    }
+
+    // Gun turrets.
+    {
+        var (world, events, cfg) = Setup(new Vec2(400, 300), 0f, Unit(UnitType.GunTurret, 400, GroundTop));
+        int fired = 0;
+        events.Subscribe<TurretFiredEvent>(_ => fired++);
+        Check("a turret with no range setting gets the default", Near(world.GunTurrets[0].Range, cfg.GunTurretDefaultRange) && Near(world.GunTurrets[0].Aggression, 1f));
+        Step(events, 300, none);
+        Check("a turret shoots the ship down when it is in range and in sight", fired >= 1 && world.Player.State == ShipState.Crashed, $"fired={fired} state={world.Player.State}");
+    }
+    {
+        var (world, events, cfg) = Setup(new Vec2(400, 100), 0f, Unit(UnitType.GunTurret, 400, GroundTop));
+        int fired = 0;
+        events.Subscribe<TurretFiredEvent>(_ => fired++);
+        Step(events, 300, none);
+        Check("a turret does not fire at a ship out of range", fired == 0 && world.Player.State == ShipState.Flying);
+    }
+    {
+        var made = Make(WithWall(), new Vec2(330, 500));
+        made.cfg.Gravity = 0f;
+        made.world.LoadUnits(new[] { Unit(UnitType.GunTurret, 200, GroundTop) });
+        int fired = 0;
+        made.events.Subscribe<TurretFiredEvent>(_ => fired++);
+        Step(made.events, 300, none);
+        Check("a turret cannot see through a wall", fired == 0 && made.world.Player.State == ShipState.Flying);
+    }
+    {
+        int Shots(double aggression)
+        {
+            var (world, events, cfg) = Setup(new Vec2(400, 300), 0f, Unit(UnitType.GunTurret, 400, GroundTop, ("Aggression", aggression)));
+            cfg.EnemyBoltSpeed = 1f;
+            int fired = 0;
+            events.Subscribe<TurretFiredEvent>(_ => fired++);
+            Step(events, 360, none);
+            return fired;
+        }
+        int calm = Shots(1), fierce = Shots(2);
+        Check("higher aggression makes a turret fire faster", fierce > calm && calm >= 2, $"calm={calm} fierce={fierce}");
+    }
+    {
+        var (world, events, cfg) = Setup(new Vec2(400, 300), 0f, Unit(UnitType.GunTurret, 400, GroundTop));
+        world.Player.Angle = MathF.PI;
+        cfg.EnemyBoltSpeed = 1f;
+        for (int i = 0; i < 4; i++)
+        {
+            Step(events, 1, fire);
+            Step(events, 12, none);
+        }
+        Step(events, 40, none);
+        Check("three bolts destroy a gun turret", world.GunTurrets.Count == 0);
+        world.Restart();
+        Check("restart brings back destroyed enemies", world.GunTurrets.Count == 1 && world.EnemyBolts.Count == 0);
+    }
+
+    // Missile launchers.
+    {
+        var (world, events, cfg) = Setup(new Vec2(400, 300), 0f, Unit(UnitType.Launcher, 400, GroundTop));
+        int launched = 0;
+        events.Subscribe<MissileLaunchedEvent>(_ => launched++);
+        Step(events, 60, none);
+        Check("a launcher fires a missile when the ship is in range", launched == 1 && world.Missiles.Count == 1, $"launched={launched}");
+        Step(events, 180, none);
+        Check("the homing missile destroys the ship", world.Player.State == ShipState.Crashed);
+    }
+    {
+        var (world, events, cfg) = Setup(new Vec2(400, 100), 0f, Unit(UnitType.Launcher, 400, GroundTop));
+        Step(events, 120, none);
+        Check("a launcher does not fire at a ship out of range", world.Missiles.Count == 0);
+    }
+    {
+        var (world, events, cfg) = Setup(new Vec2(400, 300), 0f, Unit(UnitType.Launcher, 400, GroundTop));
+        world.Player.Angle = MathF.PI;
+        int destroyed = 0;
+        events.Subscribe<EnemyDestroyedEvent>(_ => destroyed++);
+        Step(events, 45, none);
+        Check("a missile is in the air", world.Missiles.Count == 1);
+        Step(events, 1, fire);
+        Step(events, 30, none);
+        Check("the player can shoot a missile down", world.Missiles.Count == 0 && destroyed >= 1 && world.Player.State == ShipState.Flying, $"missiles={world.Missiles.Count} state={world.Player.State}");
+    }
+    {
+        // A missile that cannot steer flies straight up, so a ship off to one side is never hit. This shows the
+        // homing is what makes missiles dangerous, and that the missile only hits what it actually touches.
+        var (world, events, cfg) = Setup(new Vec2(300, 300), 0f, Unit(UnitType.Launcher, 400, GroundTop));
+        cfg.MissileTurnRate = 0f;
+        Step(events, 300, none);
+        Check("a missile that cannot turn misses a ship off its line", world.Player.State == ShipState.Flying);
+    }
+}
+
 Console.WriteLine("TileMap importer");
 {
     string? dir = AppContext.BaseDirectory;
@@ -506,10 +687,10 @@ Console.WriteLine("TileMap importer");
         Check("player start is found and clear of terrain", !level.Terrain.CircleHits(level.PlayerStart, new GameConfig().ShipRadius), $"{level.PlayerStart.X},{level.PlayerStart.Y}");
         var types = level.Units.Select(u => u.Type).ToHashSet();
         Check("units are read from spawn points",
-            level.Units.Count == 8 && types.Contains(UnitType.Graviton) && types.Contains(UnitType.Launcher) && types.Contains(UnitType.GunTurret) && types.Contains(UnitType.Prison) && types.Contains(UnitType.FuelDump) && types.Contains(UnitType.FlyingTurret) && types.Contains(UnitType.FlyingLauncher) && types.Contains(UnitType.Repulsor),
+            level.Units.Count == 8 && types.Contains(UnitType.Repulsor) && types.Contains(UnitType.Graviton) && types.Contains(UnitType.Launcher) && types.Contains(UnitType.GunTurret) && types.Contains(UnitType.Prison) && types.Contains(UnitType.FuelDump) && types.Contains(UnitType.FlyingTurret) && types.Contains(UnitType.FlyingLauncher),
             string.Join(",", types));
         Check("the example map loads with no warnings", level.Warnings.Count == 0, string.Join("; ", level.Warnings));
-        Check("art tiles are imported (this will fail when the rescue_example map is edited", level.Background.Count == 1910, $"{level.Background.Count}");
+        Check("art tiles are imported", level.Background.Count == 1910, $"{level.Background.Count}");
         Check("first tileset id is applied", level.Tilesets.Count == 1 && level.Tilesets[0].Columns == 84 && level.Background.All(t => t.TileIndex >= 0 && t.TileIndex < 84 * 84), $"{level.Tilesets.Count}");
         Check("flip flags are decoded", level.Background.Count(t => t.FlipHorizontal) == 76 && level.Background.Count(t => t.FlipVertical) == 18 && level.Background.All(t => !t.FlipDiagonal),
             $"h={level.Background.Count(t => t.FlipHorizontal)} v={level.Background.Count(t => t.FlipVertical)}");
@@ -521,6 +702,11 @@ Console.WriteLine("TileMap importer");
         var w = new World(level.Terrain, new GameConfig(), new EventManager(), level.PlayerStart);
         w.LoadUnits(level.Units);
         Check("the example map gives one prison and one fuel dump", w.Prisons.Count == 1 && w.FuelDumps.Count == 1);
+        Check("unit settings are read from the map", w.Prisons[0].Captives == 4 && Near(w.FuelDumps[0].Fuel, 1000f) && Near(level.Units.First(u => u.Type == UnitType.Graviton).Setting("Strength"), 120f) && Near(level.Units.First(u => u.Type == UnitType.GunTurret).Setting("Aggression"), 2f));
+        Check("the example map gives a turret, a launcher, a graviton and a repulsor with their settings",
+            w.GunTurrets.Count == 1 && Near(w.GunTurrets[0].Range, 200f) && Near(w.GunTurrets[0].Aggression, 2f) &&
+            w.Launchers.Count == 1 && w.FieldUnits.Count == 2 && w.FieldUnits.Count(f => f.Repels) == 1 &&
+            Near(w.FieldUnits.First(f => !f.Repels).Strength, 120f) && Near(w.FieldUnits.First(f => !f.Repels).Range, 200f));
         Check("they stand on the ground", Near(w.Prisons[0].Position.Y + w.Prisons[0].Radius, 925f, 0.5f));
     }
 
@@ -530,10 +716,10 @@ Console.WriteLine("TileMap importer");
         "{\"type\":\"objectgroup\",\"name\":\"Spawn Points\",\"objects\":[" + spawns + "]}]}";
     const string Player = "{\"name\":\"Player Spawn\",\"x\":8,\"y\":8}";
 
-    var small = TileMapImporter.Import(Minimal(Player + ",{\"name\":\"Gun Turret Spawn\",\"x\":1,\"y\":2,\"properties\":[{\"name\":\"Aggression\",\"type\":\"int\",\"value\":3}]}",
+    var small = TileMapImporter.Import(Minimal(Player + ",{\"name\":\"Gun Turret Spawn\",\"x\":1,\"y\":2,\"properties\":[{\"name\":\"Agression\",\"type\":\"int\",\"value\":3}]}",
         "\"properties\":[{\"name\":\"Gravity\",\"type\":\"float\",\"value\":50}],"), "x");
     Check("minimal map imports", small.Units.Count == 1 && small.Units[0].Type == UnitType.GunTurret);
-    Check("'Aggression' is stored as Aggression", Near(small.Units[0].Setting("Aggression"), 3f));
+    Check("'Agression' is stored as Aggression", Near(small.Units[0].Setting("Aggression"), 3f));
     Check("map Gravity property sets level settings", small.Settings is not null && Near(small.Settings.Gravity, 50f) && Near(small.Settings.ThrustAccel, new GameConfig().ThrustAccel));
 
     var mismatch = TileMapImporter.Import(Minimal(Player, extra: "\"tilesets\":[],").Replace("\"tilesets\":[],\"tilesets\":[],", "\"tilesets\":[],"), "x");

@@ -1,7 +1,7 @@
 # Freuds
 
 A 2D side-view rescue game in the style of Oids and Thrust, written in C# on MonoGame.
-Current state: **milestone 4, prisons, hostages and fuel dumps** on top of TileMap levels. Fly a ship under gravity over a level made in TileMap, with its art drawn and its spawn points shown as coloured markers.
+Current state: **milestone 5, stationary enemies**, on top of the rescue loop (milestone 4) and TileMap levels. Fly a ship under gravity over a level made in TileMap, with its art drawn and its spawn points shown as coloured markers.
 
 ## Requirements
 
@@ -48,15 +48,25 @@ How a TileMap export is read (`TileMapImporter`):
 - Every other object layer: tile objects are the background art (flip flags are honoured).
 - Optional map properties `Gravity` and `ThrustAccel` set the level's physics. Without them, level 1's tuned values apply.
 
-Prisons and fuel dumps are real objects. A spawn point marks the base of the unit on the ground. The other units are still drawn only as markers (magenta graviton or repulsor, orange volcano, red anything else).
+Prisons, fuel dumps, gun turrets, missile launchers, gravitons and repulsors are real objects. A spawn point marks the base of the unit, so its centre is one radius above the point. The other units are still drawn only as markers (orange volcano, red anything else).
 
 ## Rescue
 
 - One bolt destroys a prison and frees its hostages (`Captives` on the spawn point, default 3).
 - Freed hostages run along the ground towards the ship when it is within 500 px, climb steps up to 20 px, and drop off ledges. They board when the ship is **landed** and they reach it. Green pips under the bolt pips show hostages on board, dim ones show those still loose.
 - A fuel dump (`Fuel` on the spawn point, default 200) refuels a landed ship within 64 px sideways, at 40 per second, until the tank is full or the dump is empty. A pipe is drawn while fuel flows.
-- Prisons and dumps are not solid yet: the ship flies through them. R restores them and empties the ship.
+- R restores every structure and empties the ship.
 - Hostages stay on board for now. The mother ship (milestone 6) will take them.
+
+## Enemies
+
+A map value of 0 for a range, strength or aggression means "use the default" (all in `GameConfig.cs`).
+
+- **Solid:** prisons, fuel dumps, turrets, launchers, gravitons and repulsors all destroy the ship on contact.
+- **Destroyable:** player bolts stop at any structure. Hit points: prison 1, fuel dump 2, turret 3, launcher 3. Gravitons and repulsors cannot be destroyed but still stop bolts.
+- **Gun turret** (`TriggerRange` in px, default 300; `Aggression`, default 1): when the ship is in range and in line of sight it turns to face it (2 rad/s) and fires bolts that destroy the ship. It waits half an interval before the first shot. Shot interval is 2 s divided by aggression.
+- **Missile launcher** (`TriggerRange`, default 400; `Aggression`): fires one homing missile at a time when the ship is in range, every 4 s divided by aggression. A missile flies at 150 px/s, turns at up to 1.5 rad/s so it can be out-flown, lives 6 s, dies on terrain, and can be shot down.
+- **Graviton and repulsor** (`Strength` in px/s squared, default 100; `TriggerRange`, default 200): switch on while the ship is in range, drawn as a ring. They pull or push the ship and missiles with a constant acceleration. A landed ship only lifts off if the push beats gravity. They do not act on hostages yet.
 
 ## Test
 

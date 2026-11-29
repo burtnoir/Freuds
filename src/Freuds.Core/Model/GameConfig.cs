@@ -93,4 +93,52 @@ public sealed class GameConfig
 
     /// <summary>Fuel moved from a dump to a landed ship per second.</summary>
     public float FuelTransferRate { get; set; } = 40f;
+
+    // --- Stationary enemies (milestone 5). A map value of 0 for range, strength or aggression means "use the default". ---
+
+    public int PrisonHitPoints { get; set; } = 1;
+    public int FuelDumpHitPoints { get; set; } = 2;
+
+    public float GunTurretRadius { get; set; } = 14f;
+    public int GunTurretHitPoints { get; set; } = 3;
+    public float GunTurretDefaultRange { get; set; } = 300f;
+
+    /// <summary>Turret turn speed in radians per second.</summary>
+    public float TurretTurnRate { get; set; } = 2f;
+
+    /// <summary>Seconds between turret shots at aggression 1. Higher aggression shortens it.</summary>
+    public float TurretBaseInterval { get; set; } = 2f;
+
+    /// <summary>The turret fires once its aim is within this many radians of the ship.</summary>
+    public float TurretAimTolerance { get; set; } = 0.1f;
+
+    public float EnemyBoltSpeed { get; set; } = 240f;
+    public float EnemyBoltLifetime { get; set; } = 3f;
+    public float EnemyBoltRadius { get; set; } = 3f;
+
+    public float LauncherRadius { get; set; } = 16f;
+    public int LauncherHitPoints { get; set; } = 3;
+    public float LauncherDefaultRange { get; set; } = 400f;
+
+    /// <summary>Seconds between launches at aggression 1. A launcher only has one missile in flight at a time.</summary>
+    public float LauncherBaseInterval { get; set; } = 4f;
+
+    public float MissileSpeed { get; set; } = 150f;
+
+    /// <summary>How fast a homing missile can turn, in radians per second.</summary>
+    public float MissileTurnRate { get; set; } = 1.5f;
+
+    public float MissileLifetime { get; set; } = 6f;
+    public float MissileRadius { get; set; } = 4f;
+
+    /// <summary>Graviton and repulsor body size.</summary>
+    public float FieldUnitRadius { get; set; } = 14f;
+
+    /// <summary>Pull or push in pixels per second squared when the map gives no Strength.</summary>
+    public float DefaultFieldStrength { get; set; } = 100f;
+
+    public float DefaultFieldRange { get; set; } = 200f;
+
+    /// <summary>Aggression when the map gives none.</summary>
+    public float DefaultAggression { get; set; } = 1f;
 }

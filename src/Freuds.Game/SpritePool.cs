@@ -9,6 +9,11 @@ public enum SpriteKind
     Prison,
     FuelDump,
     Hostage,
+    GunTurret,
+    Launcher,
+    Field,
+    Missile,
+    EnemyBolt,
 }
 
 /// <summary>A drawable stand-in for one model object. Rebuilt from the model every tick.</summary>
@@ -21,6 +26,12 @@ public sealed class Sprite
     public bool Thrusting;
     public float ThrustLevel;
     public float Radius;
+
+    /// <summary>Graviton or repulsor: how far its field reaches.</summary>
+    public float Range;
+
+    /// <summary>Repulsor rather than graviton.</summary>
+    public bool Repels;
 
     /// <summary>Fuel dump: fraction of its fuel left. Hostage: 1 when running, 0 when standing.</summary>
     public float Amount;

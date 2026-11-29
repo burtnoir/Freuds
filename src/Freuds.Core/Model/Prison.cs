@@ -1,7 +1,7 @@
 namespace Freuds.Core.Model;
 
-/// <summary>Holds hostages. One bolt destroys it and frees them. Not solid for the ship yet.</summary>
-public sealed class Prison : ScreenElement
+/// <summary>Holds hostages. A bolt destroys it and frees them. Solid for the ship.</summary>
+public sealed class Prison : Structure
 {
     public int Captives { get; }
 

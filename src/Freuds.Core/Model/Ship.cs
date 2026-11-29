@@ -68,6 +68,42 @@ public sealed class Ship : MobileElement
 
     public void TakeOnHostage() => Hostages++;
 
+    /// <summary>
+    /// An outside pull or push in pixels per second squared, from a graviton or repulsor. A landed ship only
+    /// lifts off if the push beats gravity.
+    /// </summary>
+    public void ApplyForce(Vec2 accel, float dt, GameConfig cfg)
+    {
+        if (State == ShipState.Crashed)
+        {
+            return;
+        }
+
+        if (State == ShipState.Landed)
+        {
+            if (accel.Y >= -cfg.Gravity)
+            {
+                return;
+            }
+            State = ShipState.Flying;
+        }
+
+        Velocity += accel * dt;
+    }
+
+    /// <summary>The ship is destroyed by something other than terrain: a shot, a missile or a structure.</summary>
+    public void Destroy(World world)
+    {
+        if (State == ShipState.Crashed)
+        {
+            return;
+        }
+
+        Velocity = Vec2.Zero;
+        State = ShipState.Crashed;
+        world.Events.Publish(new ShipCrashedEvent());
+    }
+
     public override void Update(float dt, World world)
     {
         if (State == ShipState.Crashed)

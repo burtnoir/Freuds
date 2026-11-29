@@ -5,13 +5,19 @@ namespace Freuds.Core.Model;
 
 /// <summary>
 /// The game model. It reacts to tick and input events and never talks to the view.
-/// The view reads <see cref="Player"/> and <see cref="Bolts"/> each tick to rebuild its sprites.
+/// The view reads the player and the model's collections of things each tick to rebuild its sprites.
 /// </summary>
 public sealed class World
 {
     private readonly List<PlasmaBolt> _bolts = new();
+    private readonly List<Structure> _structures = new();
     private readonly List<Prison> _prisons = new();
     private readonly List<FuelDump> _fuelDumps = new();
+    private readonly List<GunTurret> _turrets = new();
+    private readonly List<MissileLauncher> _launchers = new();
+    private readonly List<FieldUnit> _fieldUnits = new();
+    private readonly List<EnemyBolt> _enemyBolts = new();
+    private readonly List<Missile> _missiles = new();
     private readonly List<Hostage> _hostages = new();
     private readonly List<UnitSpawn> _spawns = new();
     private readonly Vec2 _playerStart;
@@ -23,6 +29,14 @@ public sealed class World
     public IReadOnlyList<PlasmaBolt> Bolts => _bolts;
     public IReadOnlyList<Prison> Prisons => _prisons;
     public IReadOnlyList<FuelDump> FuelDumps => _fuelDumps;
+    public IReadOnlyList<GunTurret> GunTurrets => _turrets;
+    public IReadOnlyList<MissileLauncher> Launchers => _launchers;
+
+    /// <summary>Gravitons and repulsors.</summary>
+    public IReadOnlyList<FieldUnit> FieldUnits => _fieldUnits;
+
+    public IReadOnlyList<EnemyBolt> EnemyBolts => _enemyBolts;
+    public IReadOnlyList<Missile> Missiles => _missiles;
     public IReadOnlyList<Hostage> Hostages => _hostages;
 
     /// <summary>The most recent controls published by the input controller.</summary>
@@ -60,12 +74,19 @@ public sealed class World
 
     private void CreateUnits()
     {
+        _structures.Clear();
         _prisons.Clear();
         _fuelDumps.Clear();
+        _turrets.Clear();
+        _launchers.Clear();
+        _fieldUnits.Clear();
+        _enemyBolts.Clear();
+        _missiles.Clear();
         _hostages.Clear();
 
         foreach (var spawn in _spawns)
         {
+            // Every spawn point is the base of its unit, so the unit's centre is one radius above it.
             switch (spawn.Type)
             {
                 case UnitType.Prison:
@@ -75,8 +96,9 @@ public sealed class World
                     {
                         captives = Config.DefaultCaptives;
                     }
-                    var center = new Vec2(spawn.Position.X, spawn.Position.Y - Config.PrisonRadius);
-                    _prisons.Add(new Prison(center, Config.PrisonRadius, captives));
+                    var prison = new Prison(Centre(spawn, Config.PrisonRadius), Config.PrisonRadius, captives) { HitPoints = Config.PrisonHitPoints };
+                    _prisons.Add(prison);
+                    _structures.Add(prison);
                     break;
                 }
                 case UnitType.FuelDump:
@@ -86,12 +108,78 @@ public sealed class World
                     {
                         fuel = Config.DefaultDumpFuel;
                     }
-                    var center = new Vec2(spawn.Position.X, spawn.Position.Y - Config.FuelDumpRadius);
-                    _fuelDumps.Add(new FuelDump(center, Config.FuelDumpRadius, fuel));
+                    var dump = new FuelDump(Centre(spawn, Config.FuelDumpRadius), Config.FuelDumpRadius, fuel) { HitPoints = Config.FuelDumpHitPoints };
+                    _fuelDumps.Add(dump);
+                    _structures.Add(dump);
+                    break;
+                }
+                case UnitType.GunTurret:
+                {
+                    var turret = new GunTurret(Centre(spawn, Config.GunTurretRadius), Config.GunTurretRadius,
+                        OrDefault(spawn.Setting("TriggerRange"), Config.GunTurretDefaultRange),
+                        OrDefault(spawn.Setting("Aggression"), Config.DefaultAggression)) { HitPoints = Config.GunTurretHitPoints };
+                    _turrets.Add(turret);
+                    _structures.Add(turret);
+                    break;
+                }
+                case UnitType.Launcher:
+                {
+                    var launcher = new MissileLauncher(Centre(spawn, Config.LauncherRadius), Config.LauncherRadius,
+                        OrDefault(spawn.Setting("TriggerRange"), Config.LauncherDefaultRange),
+                        OrDefault(spawn.Setting("Aggression"), Config.DefaultAggression)) { HitPoints = Config.LauncherHitPoints };
+                    _launchers.Add(launcher);
+                    _structures.Add(launcher);
+                    break;
+                }
+                case UnitType.Graviton:
+                case UnitType.Repulsor:
+                {
+                    var field = new FieldUnit(Centre(spawn, Config.FieldUnitRadius), Config.FieldUnitRadius,
+                        spawn.Type == UnitType.Repulsor,
+                        OrDefault(spawn.Setting("Strength"), Config.DefaultFieldStrength),
+                        OrDefault(spawn.Setting("TriggerRange"), Config.DefaultFieldRange));
+                    _fieldUnits.Add(field);
+                    _structures.Add(field);
                     break;
                 }
             }
         }
+    }
+
+    private static Vec2 Centre(UnitSpawn spawn, float radius) => new(spawn.Position.X, spawn.Position.Y - radius);
+
+    private static float OrDefault(float value, float fallback) => value > 0f ? value : fallback;
+
+    /// <summary>True if no solid terrain lies on the straight line between the two points.</summary>
+    public bool HasLineOfSight(Vec2 from, Vec2 to)
+    {
+        float dx = Terrain.WrapDelta(from.X, to.X);
+        float dy = to.Y - from.Y;
+        float length = MathF.Sqrt(dx * dx + dy * dy);
+        int steps = Math.Max(1, (int)(length / 8f));
+        for (int i = 1; i < steps; i++)
+        {
+            float t = (float)i / steps;
+            if (Terrain.IsSolidAt(Terrain.WrapX(from.X + dx * t), from.Y + dy * t))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public void FireEnemyBolt(Vec2 position, Vec2 velocity)
+    {
+        _enemyBolts.Add(new EnemyBolt(new Vec2(Terrain.WrapX(position.X), position.Y), velocity, Config.EnemyBoltRadius));
+        Events.Publish(new TurretFiredEvent(position));
+    }
+
+    public Missile LaunchMissile(Vec2 position, float angle)
+    {
+        var missile = new Missile(new Vec2(Terrain.WrapX(position.X), position.Y), angle, Config.MissileRadius);
+        _missiles.Add(missile);
+        Events.Publish(new MissileLaunchedEvent(position));
+        return missile;
     }
 
     public void Update(float dt)
@@ -103,13 +191,27 @@ public sealed class World
             bolt.Update(dt, this);
         }
 
-        HitPrisons();
-        _bolts.RemoveAll(b => b.Expired);
-
-        foreach (var dump in _fuelDumps)
+        foreach (var structure in _structures)
         {
-            dump.Update(dt, this);
+            structure.Update(dt, this);
         }
+
+        foreach (var shot in _enemyBolts)
+        {
+            shot.Update(dt, this);
+        }
+        foreach (var missile in _missiles)
+        {
+            missile.Update(dt, this);
+        }
+
+        HitEnemies();
+        HitPlayer();
+
+        _bolts.RemoveAll(b => b.Expired);
+        _enemyBolts.RemoveAll(b => b.Expired);
+        _missiles.RemoveAll(m => m.Expired);
+        RemoveDestroyed();
 
         foreach (var hostage in _hostages)
         {
@@ -118,33 +220,114 @@ public sealed class World
         BoardHostages();
     }
 
-    private void HitPrisons()
+    /// <summary>The player's bolts stop at any structure, damage it, and can shoot down missiles.</summary>
+    private void HitEnemies()
     {
-        for (int p = _prisons.Count - 1; p >= 0; p--)
+        foreach (var bolt in _bolts)
         {
-            var prison = _prisons[p];
-            foreach (var bolt in _bolts)
+            if (bolt.Expired)
             {
-                if (bolt.Expired)
-                {
-                    continue;
-                }
+                continue;
+            }
 
-                float dx = Terrain.WrapDelta(prison.Position.X, bolt.Position.X);
-                float dy = bolt.Position.Y - prison.Position.Y;
-                float reach = prison.Radius + bolt.Radius;
-                if (dx * dx + dy * dy > reach * reach)
+            foreach (var structure in _structures)
+            {
+                if (structure.Destroyed || !Touching(bolt.Position, bolt.Radius, structure.Position, structure.Radius))
                 {
                     continue;
                 }
 
                 bolt.Expire();
-                _prisons.RemoveAt(p);
-                ReleaseHostages(prison);
-                Events.Publish(new PrisonDestroyedEvent(prison.Position, prison.Captives));
+                structure.Damage(1);
+                if (structure.Destroyed)
+                {
+                    OnStructureDestroyed(structure);
+                }
                 break;
             }
+
+            if (bolt.Expired)
+            {
+                continue;
+            }
+
+            foreach (var missile in _missiles)
+            {
+                if (!missile.Expired && Touching(bolt.Position, bolt.Radius, missile.Position, missile.Radius))
+                {
+                    bolt.Expire();
+                    missile.Hit();
+                    Events.Publish(new EnemyDestroyedEvent(missile.Position));
+                    break;
+                }
+            }
         }
+    }
+
+    private void OnStructureDestroyed(Structure structure)
+    {
+        if (structure is Prison prison)
+        {
+            ReleaseHostages(prison);
+            Events.Publish(new PrisonDestroyedEvent(prison.Position, prison.Captives));
+        }
+        Events.Publish(new EnemyDestroyedEvent(structure.Position));
+    }
+
+    /// <summary>Enemy shots, missiles and solid structures destroy the ship on contact.</summary>
+    private void HitPlayer()
+    {
+        if (Player.State == ShipState.Crashed)
+        {
+            return;
+        }
+
+        foreach (var shot in _enemyBolts)
+        {
+            if (!shot.Expired && Touching(shot.Position, shot.Radius, Player.Position, Player.Radius))
+            {
+                shot.Expire();
+                Player.Destroy(this);
+                return;
+            }
+        }
+
+        foreach (var missile in _missiles)
+        {
+            if (!missile.Expired && Touching(missile.Position, missile.Radius, Player.Position, Player.Radius))
+            {
+                missile.Expire();
+                Player.Destroy(this);
+                return;
+            }
+        }
+
+        foreach (var structure in _structures)
+        {
+            if (!structure.Destroyed && Touching(structure.Position, structure.Radius, Player.Position, Player.Radius))
+            {
+                Player.Destroy(this);
+                return;
+            }
+        }
+    }
+
+    private bool Touching(Vec2 a, float ra, Vec2 b, float rb)
+    {
+        float dx = Terrain.WrapDelta(a.X, b.X);
+        float dy = b.Y - a.Y;
+        float reach = ra + rb;
+        return dx * dx + dy * dy <= reach * reach;
+    }
+
+    private void RemoveDestroyed()
+    {
+        _structures.RemoveAll(s => s.Destroyed);
+        _prisons.RemoveAll(s => s.Destroyed);
+        _fuelDumps.RemoveAll(s => s.Destroyed);
+        _turrets.RemoveAll(s => s.Destroyed);
+        _launchers.RemoveAll(s => s.Destroyed);
+        _fieldUnits.RemoveAll(s => s.Destroyed);
     }
 
     private void ReleaseHostages(Prison prison)
