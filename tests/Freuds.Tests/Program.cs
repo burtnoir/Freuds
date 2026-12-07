@@ -535,14 +535,21 @@ Console.WriteLine("Solid and destroyable structures, turrets, launchers, gravito
         Check("a second bolt destroys the fuel dump", world.FuelDumps.Count == 0);
     }
     {
-        var (world, events, cfg) = Setup(new Vec2(200, 500), 0f, Unit(UnitType.Graviton, 200, GroundTop));
+        // A tiny strength keeps the graviton from pulling the hovering ship into itself.
+        var (world, events, cfg) = Setup(new Vec2(200, 500), 0f, Unit(UnitType.Graviton, 200, GroundTop, ("Strength", 0.001)));
         world.Player.Angle = MathF.PI;
-        for (int i = 0; i < 4; i++)
+        Step(events, 1, fire);
+        Step(events, 40, none);
+        Check("a graviton stops a bolt and is damaged by it", world.FieldUnits.Count == 1 && world.FieldUnits[0].HitPoints == cfg.FieldUnitHitPoints - 1 && world.Bolts.Count == 0, $"hp={world.FieldUnits.FirstOrDefault()?.HitPoints}");
+        for (int i = 0; i < 3; i++)
         {
             Step(events, 1, fire);
             Step(events, 12, none);
         }
-        Check("a graviton stops bolts but cannot be destroyed", world.FieldUnits.Count == 1 && world.Bolts.Count == 0);
+        Step(events, 40, none);
+        Check("three bolts destroy a graviton", world.FieldUnits.Count == 0);
+        world.Restart();
+        Check("restart brings the graviton back", world.FieldUnits.Count == 1);
     }
 
     // Gravitons and repulsors.
@@ -631,6 +638,39 @@ Console.WriteLine("Solid and destroyable structures, turrets, launchers, gravito
         Check("restart brings back destroyed enemies", world.GunTurrets.Count == 1 && world.EnemyBolts.Count == 0);
     }
 
+    // Turret mounting angle and arc of travel.
+    {
+        var (world, events, cfg) = Setup(new Vec2(400, 450), 0f, Unit(UnitType.GunTurret, 400, 300));
+        int fired = 0;
+        events.Subscribe<TurretFiredEvent>(_ => fired++);
+        Step(events, 300, none);
+        Check("a turret mounted facing up cannot shoot a ship below it", fired == 0 && world.Player.State == ShipState.Flying && !world.GunTurrets[0].Tracking, $"fired={fired}");
+    }
+    {
+        var (world, events, cfg) = Setup(new Vec2(400, 450), 0f, Unit(UnitType.GunTurret, 400, 300, ("Angle", 180)));
+        int fired = 0;
+        events.Subscribe<TurretFiredEvent>(_ => fired++);
+        Check("a turret mounted facing down hangs below its point", Near(world.GunTurrets[0].Position.Y, 300f + cfg.GunTurretRadius, 0.01f) && Near(world.GunTurrets[0].MountAngle, MathF.PI, 0.001f));
+        Step(events, 300, none);
+        Check("a turret mounted facing down shoots a ship below it", fired >= 1 && world.Player.State == ShipState.Crashed, $"fired={fired}");
+    }
+    {
+        var (world, events, cfg) = Setup(new Vec2(300, 300), 0f, Unit(UnitType.GunTurret, 100, 300, ("Angle", 90)));
+        Check("a turret mounted facing right sits to the right of its point", Near(world.GunTurrets[0].Position.X, 100f + cfg.GunTurretRadius, 0.01f) && Near(world.GunTurrets[0].Position.Y, 300f, 0.01f));
+        int fired = 0;
+        events.Subscribe<TurretFiredEvent>(_ => fired++);
+        Step(events, 300, none);
+        Check("a turret facing right shoots a ship on its right", fired >= 1);
+    }
+    {
+        // Facing right, the arc runs from straight up to straight down, so a ship on its left is out of reach.
+        var (world, events, cfg) = Setup(new Vec2(50, 300), 0f, Unit(UnitType.GunTurret, 300, 300, ("Angle", 90)));
+        int fired = 0;
+        events.Subscribe<TurretFiredEvent>(_ => fired++);
+        Step(events, 300, none);
+        Check("a turret cannot shoot a ship behind it", fired == 0 && world.Player.State == ShipState.Flying);
+    }
+
     // Missile launchers.
     {
         var (world, events, cfg) = Setup(new Vec2(400, 300), 0f, Unit(UnitType.Launcher, 400, GroundTop));
@@ -690,8 +730,9 @@ Console.WriteLine("TileMap importer");
             level.Units.Count == 8 && types.Contains(UnitType.Repulsor) && types.Contains(UnitType.Graviton) && types.Contains(UnitType.Launcher) && types.Contains(UnitType.GunTurret) && types.Contains(UnitType.Prison) && types.Contains(UnitType.FuelDump) && types.Contains(UnitType.FlyingTurret) && types.Contains(UnitType.FlyingLauncher),
             string.Join(",", types));
         Check("the example map loads with no warnings", level.Warnings.Count == 0, string.Join("; ", level.Warnings));
+        Check("sky image layer is imported", level.Images.Count == 1 && level.Images[0].Image == "starry_sky.jpg" && level.Images[0].ParallaxX == 0.5f && level.Images[0].RepeatX && level.Images[0].RepeatY && level.Images[0].Opacity == 1f, $"{level.Images.Count}");
         Check("art tiles are imported", level.Background.Count == 1910, $"{level.Background.Count}");
-        Check("first tileset id is applied", level.Tilesets.Count == 1 && level.Tilesets[0].Columns == 84 && level.Background.All(t => t.TileIndex >= 0 && t.TileIndex < 84 * 84), $"{level.Tilesets.Count}");
+        Check("first tileset id is applied", level.Tilesets.Count == 2 && level.Tilesets[0].Columns == 84 && level.Background.All(t => t.TileIndex >= 0 && t.TileIndex < 84 * 84), $"{level.Tilesets.Count}");
         Check("flip flags are decoded", level.Background.Count(t => t.FlipHorizontal) == 76 && level.Background.Count(t => t.FlipVertical) == 18 && level.Background.All(t => !t.FlipDiagonal),
             $"h={level.Background.Count(t => t.FlipHorizontal)} v={level.Background.Count(t => t.FlipVertical)}");
         Check("art is placed inside the map", level.Background.All(t => t.X >= 0 && t.Y >= 0 && t.X + t.Width <= level.Terrain.WidthPx + 0.5f && t.Y + t.Height <= level.Terrain.HeightPx + 0.5f));
@@ -719,6 +760,8 @@ Console.WriteLine("TileMap importer");
     var small = TileMapImporter.Import(Minimal(Player + ",{\"name\":\"Gun Turret Spawn\",\"x\":1,\"y\":2,\"properties\":[{\"name\":\"Agression\",\"type\":\"int\",\"value\":3}]}",
         "\"properties\":[{\"name\":\"Gravity\",\"type\":\"float\",\"value\":50}],"), "x");
     Check("minimal map imports", small.Units.Count == 1 && small.Units[0].Type == UnitType.GunTurret);
+    var angled = TileMapImporter.Import(Minimal(Player + ",{\"name\":\"Gun Turret Spawn\",\"x\":1,\"y\":2,\"properties\":[{\"name\":\"Angle\",\"type\":\"float\",\"value\":90}]}"), "x");
+    Check("a gun turret's Angle setting is read", Near(angled.Units[0].Setting("Angle"), 90f));
     Check("'Agression' is stored as Aggression", Near(small.Units[0].Setting("Aggression"), 3f));
     Check("map Gravity property sets level settings", small.Settings is not null && Near(small.Settings.Gravity, 50f) && Near(small.Settings.ThrustAccel, new GameConfig().ThrustAccel));
 

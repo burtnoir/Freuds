@@ -30,6 +30,9 @@ public sealed class Sprite
     /// <summary>Graviton or repulsor: how far its field reaches.</summary>
     public float Range;
 
+    /// <summary>Gun turret: the direction it is mounted in, which is the middle of its arc.</summary>
+    public float Mount;
+
     /// <summary>Repulsor rather than graviton.</summary>
     public bool Repels;
 

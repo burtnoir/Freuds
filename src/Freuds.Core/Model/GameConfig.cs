@@ -134,6 +134,12 @@ public sealed class GameConfig
     /// <summary>Graviton and repulsor body size.</summary>
     public float FieldUnitRadius { get; set; } = 14f;
 
+    /// <summary>Gravitons and repulsors can be destroyed, like a turret.</summary>
+    public int FieldUnitHitPoints { get; set; } = 3;
+
+    /// <summary>Total travel of a gun turret, in radians, centred on its mounting angle. 180 degrees by default.</summary>
+    public float TurretTravel { get; set; } = MathF.PI;
+
     /// <summary>Pull or push in pixels per second squared when the map gives no Strength.</summary>
     public float DefaultFieldStrength { get; set; } = 100f;
 

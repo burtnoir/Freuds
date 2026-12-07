@@ -18,6 +18,9 @@ public sealed class LevelData
     /// <summary>Static art, in drawing order. It has no effect on collisions.</summary>
     public required IReadOnlyList<BackgroundTile> Background { get; init; }
 
+    /// <summary>Image layers (skies and the like), drawn first, in order. Parallax and repeat come from the map.</summary>
+    public IReadOnlyList<BackgroundImage> Images { get; init; } = Array.Empty<BackgroundImage>();
+
     /// <summary>Enemy units, prisons, fuel dumps and so on, placed as spawn points.</summary>
     public required IReadOnlyList<UnitSpawn> Units { get; init; }
 
@@ -45,6 +48,19 @@ public readonly record struct BackgroundTile(
     bool FlipHorizontal,
     bool FlipVertical,
     bool FlipDiagonal);
+
+/// <summary>
+/// An image layer. Parallax 1 moves with the world, 0 stays fixed on screen. Offsets are in pixels.
+/// </summary>
+public sealed record BackgroundImage(
+    string Image,
+    float OffsetX,
+    float OffsetY,
+    float ParallaxX,
+    float ParallaxY,
+    bool RepeatX,
+    bool RepeatY,
+    float Opacity);
 
 public enum UnitType
 {
@@ -74,7 +90,7 @@ public sealed class UnitSpawn
     public required Vec2 Position { get; init; }
 
     /// <summary>
-    /// Numeric settings by canonical name: Strength, TriggerRange, Aggression, Captives, Fuel.
+    /// Numeric settings by canonical name: Strength, TriggerRange, Aggression, Captives, Fuel, Angle.
     /// The file's spelling "Agression" is stored as "Aggression".
     /// </summary>
     public required IReadOnlyDictionary<string, double> Settings { get; init; }

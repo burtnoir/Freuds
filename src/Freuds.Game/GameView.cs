@@ -22,17 +22,21 @@ public sealed class GameView
     private readonly LevelData? _level;
     private readonly Texture2D?[] _tilesets;
 
+    private readonly Texture2D?[] _images;
     private float _camCenterX;
+    private float _camScrollX; // never wraps, so parallax does not jump at the world seam
+    private bool _scrollReady;
     private float _camY;
     private bool _camReady;
 
     /// <param name="level">Optional imported level, used for background art and unit markers.</param>
     /// <param name="tilesets">One texture per tileset in the level. An entry may be null if its image is missing.</param>
     public GameView(EventManager events, World world, Texture2D pixel, int viewWidth, int viewHeight,
-        LevelData? level = null, Texture2D?[]? tilesets = null)
+        LevelData? level = null, Texture2D?[]? tilesets = null, Texture2D?[]? images = null)
     {
         _level = level;
         _tilesets = tilesets ?? Array.Empty<Texture2D?>();
+        _images = images ?? Array.Empty<Texture2D?>();
         _world = world;
         _pixel = pixel;
         _viewW = viewWidth;
@@ -84,6 +88,7 @@ public sealed class GameView
             sprite.Position = turret.Position;
             sprite.Radius = turret.Radius;
             sprite.Angle = turret.Angle;
+            sprite.Mount = turret.MountAngle;
             sprite.Active = turret.Tracking;
         }
 
@@ -146,7 +151,10 @@ public sealed class GameView
 
         // Horizontal scrolling follows the ship round the looping world. Vertical scrolling stops at the
         // lowest ground, and stops again once the ship is high enough for the mother ship to appear.
+        float previousX = _camCenterX;
         _camCenterX = player.Position.X;
+        _camScrollX = _scrollReady ? _camScrollX + _world.Terrain.WrapDelta(previousX, _camCenterX) : _camCenterX;
+        _scrollReady = true;
         if (!_camReady || !_world.AtMotherShipHeight)
         {
             float target = player.Position.Y - _viewH / 2f;
@@ -158,6 +166,7 @@ public sealed class GameView
 
     public void Draw(SpriteBatch batch)
     {
+        DrawImages(batch);
         DrawBackground(batch);
         if (!HasArt)
         {
@@ -208,6 +217,50 @@ public sealed class GameView
 
     // With imported art the picture shows the ground, so the placeholder terrain blocks are only drawn without it.
     private bool HasArt => _level is { Background.Count: > 0 } && _tilesets.Any(t => t is not null);
+
+    private void DrawImages(SpriteBatch batch)
+    {
+        if (_level is null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < _level.Images.Count && i < _images.Length; i++)
+        {
+            if (_images[i] is not { } texture)
+            {
+                continue;
+            }
+
+            var img = _level.Images[i];
+            float w = texture.Width;
+            float h = texture.Height;
+            float x = img.OffsetX - (_camScrollX - _viewW / 2f) * img.ParallaxX;
+            float y = img.OffsetY - _camY * img.ParallaxY;
+            var colour = Color.White * img.Opacity;
+
+            if (img.RepeatX)
+            {
+                x -= MathF.Ceiling(x / w) * w;
+                if (x > 0) x -= w;
+            }
+            if (img.RepeatY)
+            {
+                y -= MathF.Ceiling(y / h) * h;
+                if (y > 0) y -= h;
+            }
+
+            for (float py = y; py < _viewH; py += h)
+            {
+                for (float px = x; px < _viewW; px += w)
+                {
+                    batch.Draw(texture, new Rectangle((int)MathF.Round(px), (int)MathF.Round(py), (int)w, (int)h), colour);
+                    if (!img.RepeatX) break;
+                }
+                if (!img.RepeatY) break;
+            }
+        }
+    }
 
     private void DrawBackground(SpriteBatch batch)
     {
@@ -413,6 +466,10 @@ public sealed class GameView
         var centre = new Vector2(ScreenX(sprite.Position.X), ScreenY(sprite.Position.Y));
         int size = (int)(sprite.Radius * 2f);
         batch.Draw(_pixel, new Rectangle((int)centre.X - size / 2, (int)centre.Y - size / 2, size, size), new Color(100, 55, 55));
+
+        // A foot on the mounting side shows which way the turret is attached.
+        var foot = centre + Rotate(new Vector2(0f, sprite.Radius * 1.1f), sprite.Mount);
+        DrawLine(batch, centre, foot, new Color(60, 35, 35), 9f);
         var barrel = centre + Rotate(new Vector2(0f, -sprite.Radius * 1.7f), sprite.Angle);
         DrawLine(batch, centre, barrel, sprite.Active ? Color.Red : new Color(190, 150, 150), 5f);
         batch.Draw(_pixel, new Rectangle((int)centre.X - 4, (int)centre.Y - 4, 8, 8), new Color(40, 30, 30));

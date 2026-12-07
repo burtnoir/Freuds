@@ -115,9 +115,12 @@ public sealed class World
                 }
                 case UnitType.GunTurret:
                 {
-                    var turret = new GunTurret(Centre(spawn, Config.GunTurretRadius), Config.GunTurretRadius,
+                    // The Angle setting is in degrees clockwise from up. The turret stands on the point, facing that way.
+                    float mount = spawn.Setting("Angle") * MathF.PI / 180f;
+                    var centre = spawn.Position + Vec2.FromAngle(mount) * Config.GunTurretRadius;
+                    var turret = new GunTurret(centre, Config.GunTurretRadius,
                         OrDefault(spawn.Setting("TriggerRange"), Config.GunTurretDefaultRange),
-                        OrDefault(spawn.Setting("Aggression"), Config.DefaultAggression)) { HitPoints = Config.GunTurretHitPoints };
+                        OrDefault(spawn.Setting("Aggression"), Config.DefaultAggression), mount) { HitPoints = Config.GunTurretHitPoints };
                     _turrets.Add(turret);
                     _structures.Add(turret);
                     break;
@@ -137,7 +140,7 @@ public sealed class World
                     var field = new FieldUnit(Centre(spawn, Config.FieldUnitRadius), Config.FieldUnitRadius,
                         spawn.Type == UnitType.Repulsor,
                         OrDefault(spawn.Setting("Strength"), Config.DefaultFieldStrength),
-                        OrDefault(spawn.Setting("TriggerRange"), Config.DefaultFieldRange));
+                        OrDefault(spawn.Setting("TriggerRange"), Config.DefaultFieldRange)) { HitPoints = Config.FieldUnitHitPoints };
                     _fieldUnits.Add(field);
                     _structures.Add(field);
                     break;

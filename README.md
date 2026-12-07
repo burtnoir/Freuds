@@ -63,10 +63,10 @@ Prisons, fuel dumps, gun turrets, missile launchers, gravitons and repulsors are
 A map value of 0 for a range, strength or aggression means "use the default" (all in `GameConfig.cs`).
 
 - **Solid:** prisons, fuel dumps, turrets, launchers, gravitons and repulsors all destroy the ship on contact.
-- **Destroyable:** player bolts stop at any structure. Hit points: prison 1, fuel dump 2, turret 3, launcher 3. Gravitons and repulsors cannot be destroyed but still stop bolts.
-- **Gun turret** (`TriggerRange` in px, default 300; `Aggression`, default 1): when the ship is in range and in line of sight it turns to face it (2 rad/s) and fires bolts that destroy the ship. It waits half an interval before the first shot. Shot interval is 2 s divided by aggression.
+- **Destroyable:** player bolts stop at any structure. Hit points: prison 1, fuel dump 2, turret 3, launcher 3, graviton 3, repulsor 3.
+- **Gun turret** (`TriggerRange` in px, default 300; `Aggression`, default 1; `Angle`, default 0): `Angle` is the mounting direction in degrees clockwise from up, and the turret stands on its spawn point facing that way. It can only turn through 180 degrees centred on it, so a turret on a drop-off cannot shoot back through its own ground (set `Angle` 180 to hang one under an island). When the ship is in range, in line of sight and inside that arc it turns to face it (2 rad/s) and fires bolts that destroy the ship. It waits half an interval before the first shot. Shot interval is 2 s divided by aggression.
 - **Missile launcher** (`TriggerRange`, default 400; `Aggression`): fires one homing missile at a time when the ship is in range, every 4 s divided by aggression. A missile flies at 150 px/s, turns at up to 1.5 rad/s so it can be out-flown, lives 6 s, dies on terrain, and can be shot down.
-- **Graviton and repulsor** (`Strength` in px/s squared, default 100; `TriggerRange`, default 200): switch on while the ship is in range, drawn as a ring. They pull or push the ship and missiles with a constant acceleration. A landed ship only lifts off if the push beats gravity. They do not act on hostages yet.
+- **Graviton and repulsor** (`Strength` in px/s squared, default 100; `TriggerRange`, default 200): switch on while the ship is in range, drawn as a ring. They pull or push the ship and missiles with a constant acceleration. A landed ship only lifts off if the push beats gravity. They never act on hostages.
 
 ## Test
 
@@ -99,3 +99,11 @@ All physics numbers (gravity, thrust, fuel burn, landing limits, bolt speed and 
 ## Not done yet
 
 Hostages, prisons and the other units, bombs, shield, the mother ship itself, menus and campaigns. See the design doc milestones.
+
+## Background image layers
+
+Image layers in the Tiled map (a sky, say) are drawn behind everything else. The importer reads the image file
+(placed beside the map JSON), its offset, `parallaxx`/`parallaxy`, `repeatx`/`repeaty` and opacity. A parallax of
+0.5 makes the image scroll at half the speed of the world. Repeating images tile endlessly, and the scroll never
+wraps at the world seam, so a sky does not jump when the ship loops round. Invisible layers are ignored.
+Image-collection tilesets (empty `image`) are accepted and skipped. Remember to keep the image in `Levels/`.

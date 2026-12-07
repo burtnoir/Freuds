@@ -44,8 +44,10 @@ public static class TileMapImporter
         ["strength"] = "Strength",
         ["triggerrange"] = "TriggerRange",
         ["aggression"] = "Aggression",
+        ["agression"] = "Aggression",
         ["captives"] = "Captives",
         ["fuel"] = "Fuel",
+        ["angle"] = "Angle",
     };
 
     public static LevelData ImportFile(string path)
@@ -101,6 +103,7 @@ public static class TileMapImporter
         Vec2? playerStart = null;
         var units = new List<UnitSpawn>();
         var background = new List<BackgroundTile>();
+        var images = new List<BackgroundImage>();
 
         if (root.TryGetProperty("layers", out var layers))
         {
@@ -116,6 +119,21 @@ public static class TileMapImporter
                 else if (type == "objectgroup" && string.Equals(layerName, SpawnLayerName, StringComparison.OrdinalIgnoreCase))
                 {
                     ReadSpawns(layer, units, ref playerStart, warnings);
+                }
+                else if (type == "imagelayer")
+                {
+                    if (GetBool(layer, "visible", true) && GetString(layer, "image").Length > 0)
+                    {
+                        images.Add(new BackgroundImage(
+                            GetString(layer, "image"),
+                            GetFloat(layer, "x") + GetFloat(layer, "offsetx"),
+                            GetFloat(layer, "y") + GetFloat(layer, "offsety"),
+                            layer.TryGetProperty("parallaxx", out _) ? GetFloat(layer, "parallaxx") : 1f,
+                            layer.TryGetProperty("parallaxy", out _) ? GetFloat(layer, "parallaxy") : 1f,
+                            GetBool(layer, "repeatx"),
+                            GetBool(layer, "repeaty"),
+                            layer.TryGetProperty("opacity", out _) ? GetFloat(layer, "opacity") : 1f));
+                    }
                 }
                 else if (type == "objectgroup")
                 {
@@ -135,6 +153,13 @@ public static class TileMapImporter
                 "The map has no player start. Add a point named 'Player Spawn' on the 'Spawn Points' layer.");
         }
 
+        int outside = background.Count(t => t.X + t.Width > terrain.WidthPx + 0.5f || t.Y + t.Height > terrain.HeightPx + 0.5f);
+        if (outside > 0)
+        {
+            warnings.Add($"{outside} art tiles lie outside the collision grid ({terrain.WidthPx:0} by {terrain.HeightPx:0} px). " +
+                "If you changed the tile size or map size in TileMap, redraw the Collision layer to match.");
+        }
+
         if (terrain.CircleHits(playerStart.Value, new GameConfig().ShipRadius))
         {
             warnings.Add("The player start is inside solid terrain.");
@@ -147,6 +172,7 @@ public static class TileMapImporter
             PlayerStart = playerStart.Value,
             Tilesets = tilesets,
             Background = background,
+            Images = images,
             Units = units,
             Settings = ReadSettings(mapProperties),
             Warnings = warnings,

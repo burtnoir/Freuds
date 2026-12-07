@@ -46,6 +46,7 @@ public sealed class FreudsGame : Microsoft.Xna.Framework.Game
         var config = new GameConfig();
         var level = TryLoadLevel();
         Texture2D?[]? tilesets = null;
+        Texture2D?[]? images = null;
         Terrain terrain;
         Vec2 start;
 
@@ -56,6 +57,7 @@ public sealed class FreudsGame : Microsoft.Xna.Framework.Game
             terrain = level.Terrain;
             start = level.PlayerStart;
             tilesets = LoadTilesets(level);
+            images = LoadImages(level);
         }
         else
         {
@@ -71,7 +73,7 @@ public sealed class FreudsGame : Microsoft.Xna.Framework.Game
             _world.LoadUnits(level.Units);
         }
         _input = new InputController(_events);
-        _view = new GameView(_events, _world, _pixel, ViewWidth, ViewHeight, level, tilesets);
+        _view = new GameView(_events, _world, _pixel, ViewWidth, ViewHeight, level, tilesets, images);
     }
 
     private string _levelDir = "";
@@ -109,10 +111,33 @@ public sealed class FreudsGame : Microsoft.Xna.Framework.Game
         var result = new Texture2D?[level.Tilesets.Count];
         for (int i = 0; i < result.Length; i++)
         {
+            if (level.Tilesets[i].Image.Length == 0)
+            {
+                continue; // an image-collection tileset: its pictures are placed as image layers instead
+            }
+
             string file = Path.Combine(_levelDir, level.Tilesets[i].Image);
             if (!File.Exists(file))
             {
                 Console.Error.WriteLine($"Tileset image not found: {file}. Drawing placeholder terrain.");
+                continue;
+            }
+
+            using var stream = File.OpenRead(file);
+            result[i] = Texture2D.FromStream(GraphicsDevice, stream);
+        }
+        return result;
+    }
+
+    private Texture2D?[] LoadImages(LevelData level)
+    {
+        var result = new Texture2D?[level.Images.Count];
+        for (int i = 0; i < result.Length; i++)
+        {
+            string file = Path.Combine(_levelDir, level.Images[i].Image);
+            if (!File.Exists(file))
+            {
+                Console.Error.WriteLine($"Background image not found: {file}.");
                 continue;
             }
 

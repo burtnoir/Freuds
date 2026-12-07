@@ -1,8 +1,9 @@
 namespace Freuds.Core.Model;
 
 /// <summary>
-/// A fixed gun. When the ship is in range and in line of sight it turns to face it and fires bolts.
-/// Aggression shortens the time between shots.
+/// A fixed gun. When the ship is in range, in line of sight and inside the turret's arc of travel, it turns to
+/// face it and fires bolts. The arc is 180 degrees centred on the mounting angle (0 is straight up), so a turret
+/// on a drop-off cannot shoot back through the ground it stands on. Aggression shortens the time between shots.
 /// </summary>
 public sealed class GunTurret : Structure
 {
@@ -12,18 +13,23 @@ public sealed class GunTurret : Structure
     public float Range { get; }
     public float Aggression { get; }
 
+    /// <summary>The direction the turret is mounted in, which is the middle of its arc. 0 is up, positive clockwise.</summary>
+    public float MountAngle { get; }
+
     /// <summary>Barrel direction. 0 points up and positive is clockwise.</summary>
     public float Angle { get; private set; }
 
     /// <summary>True while the turret has the ship in range and sight.</summary>
     public bool Tracking { get; private set; }
 
-    public GunTurret(Vec2 center, float radius, float range, float aggression)
+    public GunTurret(Vec2 center, float radius, float range, float aggression, float mountAngle = 0f)
     {
         Position = center;
         Radius = radius;
         Range = range;
         Aggression = aggression;
+        MountAngle = mountAngle;
+        Angle = mountAngle;
     }
 
     public override void Update(float dt, World world)
@@ -46,6 +52,17 @@ public sealed class GunTurret : Structure
             return;
         }
 
+        // The aim is limited to the turret's arc. A ship outside it cannot be tracked or shot at.
+        float wanted = AimMath.AngleOf(dx, dy);
+        float half = cfg.TurretTravel / 2f;
+        float offset = AimMath.Normalize(wanted - MountAngle);
+        if (MathF.Abs(offset) > half)
+        {
+            float edge = MountAngle + MathF.Sign(offset) * half;
+            Angle = AimMath.TurnToward(Angle, edge, cfg.TurretTurnRate * dt);
+            return;
+        }
+
         if (!_wasTracking && _cooldown <= 0f)
         {
             // Give the player a moment before the first shot after being spotted.
@@ -53,7 +70,7 @@ public sealed class GunTurret : Structure
         }
         Tracking = true;
 
-        float target = AimMath.AngleOf(dx, dy);
+        float target = wanted;
         Angle = AimMath.TurnToward(Angle, target, cfg.TurretTurnRate * dt);
 
         if (_cooldown <= 0f && MathF.Abs(AimMath.Normalize(target - Angle)) <= cfg.TurretAimTolerance)
