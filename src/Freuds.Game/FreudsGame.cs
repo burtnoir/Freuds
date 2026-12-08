@@ -164,7 +164,7 @@ public sealed class FreudsGame : Microsoft.Xna.Framework.Game
         _events.Publish(new TickEvent((float)TargetElapsedTime.TotalSeconds));
 
         var ship = _world.Player;
-        Window.Title = $"Freuds - {ship.State}  fuel {ship.Fuel:0}  hostages {ship.Hostages}  |  arrows or WASD fly, space fires, R restarts, Esc quits";
+        Window.Title = $"Freuds - {ship.State}  fuel {ship.Fuel:0}  hostages {ship.Hostages}  bombs {ship.Bombs}  shield {ship.ShieldEnergy:0}  |  arrows/WASD fly, space fires, B bomb, S or Down shield, R restarts, Esc quits";
 
         base.Update(gameTime);
     }

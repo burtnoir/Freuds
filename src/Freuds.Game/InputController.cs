@@ -30,9 +30,11 @@ public sealed class InputController
             RotateLeft: keys.IsKeyDown(Keys.Left) || keys.IsKeyDown(Keys.A),
             RotateRight: keys.IsKeyDown(Keys.Right) || keys.IsKeyDown(Keys.D),
             Thrust: keys.IsKeyDown(Keys.Up) || keys.IsKeyDown(Keys.W),
-            Fire: keys.IsKeyDown(Keys.Space)));
+            Fire: keys.IsKeyDown(Keys.Space),
+            Bomb: keys.IsKeyDown(Keys.B) || keys.IsKeyDown(Keys.LeftControl),
+            Shield: keys.IsKeyDown(Keys.Down) || keys.IsKeyDown(Keys.S) || keys.IsKeyDown(Keys.LeftShift)));
 
-        bool restartDown = keys.IsKeyDown(Keys.R);
+        bool restartDown = keys.IsKeyDown(Keys.R) || keys.IsKeyDown(Keys.Enter);
         bool restartPressed = restartDown && !_restartWasDown;
         _restartWasDown = restartDown;
         return restartPressed;

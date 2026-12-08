@@ -147,4 +147,71 @@ public sealed class GameConfig
 
     /// <summary>Aggression when the map gives none.</summary>
     public float DefaultAggression { get; set; } = 1f;
+
+    // --- Mother ship, bombs and shield (milestone 6) ---
+
+    public int BombsAtStart { get; set; } = 3;
+
+    /// <summary>Most bombs the ship can carry.</summary>
+    public int BombsMax { get; set; } = 5;
+
+    /// <summary>Launch speed relative to the ship. Slower than a bolt, so gravity bends the path.</summary>
+    public float BombSpeed { get; set; } = 140f;
+
+    public float BombRadius { get; set; } = 3f;
+
+    /// <summary>A bomb that hits nothing goes off after this many seconds.</summary>
+    public float BombFuse { get; set; } = 4f;
+
+    /// <summary>Shortest time between bombs.</summary>
+    public float BombInterval { get; set; } = 0.4f;
+
+    /// <summary>Blast reach from the bomb's centre. The spec says two ship radii.</summary>
+    public float BombBlastRadius { get; set; } = 24f;
+
+    /// <summary>How long the flash of a blast stays on screen.</summary>
+    public float BlastDuration { get; set; } = 0.35f;
+
+    public float ShieldCapacity { get; set; } = 100f;
+    public float ShieldAtStart { get; set; } = 100f;
+
+    /// <summary>Shield energy lost to one enemy bolt, one missile and one bomb blast.</summary>
+    public float ShieldBoltDamage { get; set; } = 25f;
+    public float ShieldMissileDamage { get; set; } = 40f;
+    public float ShieldBlastDamage { get; set; } = 50f;
+
+    /// <summary>Shield energy, and bombs, restored for each hostage delivered to the mother ship.</summary>
+    public float ShieldPerHostage { get; set; } = 25f;
+
+    /// <summary>Turn the mother ship off, for tests and levels that should not end by flying to the top.</summary>
+    public bool MotherShipEnabled { get; set; } = true;
+
+    public float MotherShipHalfWidth { get; set; } = 90f;
+    public float MotherShipHalfHeight { get; set; } = 18f;
+
+    /// <summary>How far above the trigger line the mother ship hovers.</summary>
+    public float MotherShipHoverHeight { get; set; } = 140f;
+
+    /// <summary>It slides in from this far above its hover height.</summary>
+    public float MotherShipArriveDistance { get; set; } = 160f;
+
+    public float MotherShipArriveSpeed { get; set; } = 240f;
+    public float MotherShipTrackSpeed { get; set; } = 320f;
+
+    /// <summary>How close sideways the ship must be before the mother ship grabs it.</summary>
+    public float MotherShipCaptureWidth { get; set; } = 48f;
+
+    public float MotherShipPullSpeed { get; set; } = 160f;
+
+    /// <summary>Seconds the ship is held in the dock while it is unloaded and refuelled.</summary>
+    public float MotherShipDockTime { get; set; } = 1.5f;
+
+    /// <summary>Downward speed given to a ship put back out because hostages are still to be rescued.</summary>
+    public float MotherShipReleaseSpeed { get; set; } = 50f;
+
+    /// <summary>After a release, the mother ship will not grab again for at least this long unless the ship leaves the top first.</summary>
+    public float MotherShipRearmTime { get; set; } = 4f;
+
+    public float MotherShipDepartAccel { get; set; } = 400f;
+    public float MotherShipDepartTime { get; set; } = 2.5f;
 }

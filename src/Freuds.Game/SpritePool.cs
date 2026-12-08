@@ -14,6 +14,9 @@ public enum SpriteKind
     Field,
     Missile,
     EnemyBolt,
+    Bomb,
+    Blast,
+    MotherShip,
 }
 
 /// <summary>A drawable stand-in for one model object. Rebuilt from the model every tick.</summary>
@@ -24,6 +27,9 @@ public sealed class Sprite
     public float Angle;
     public ShipLook ShipLook;
     public bool Thrusting;
+
+    /// <summary>Ship: the shield is up.</summary>
+    public bool ShieldUp;
     public float ThrustLevel;
     public float Radius;
 
@@ -51,6 +57,7 @@ public enum ShipLook
     Flying,
     Landed,
     Crashed,
+    Captured,
 }
 
 /// <summary>

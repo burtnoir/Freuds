@@ -19,6 +19,8 @@ public sealed class World
     private readonly List<EnemyBolt> _enemyBolts = new();
     private readonly List<Missile> _missiles = new();
     private readonly List<Hostage> _hostages = new();
+    private readonly List<Bomb> _bombs = new();
+    private readonly List<Blast> _blasts = new();
     private readonly List<UnitSpawn> _spawns = new();
     private readonly Vec2 _playerStart;
 
@@ -38,6 +40,22 @@ public sealed class World
     public IReadOnlyList<EnemyBolt> EnemyBolts => _enemyBolts;
     public IReadOnlyList<Missile> Missiles => _missiles;
     public IReadOnlyList<Hostage> Hostages => _hostages;
+    public IReadOnlyList<Bomb> Bombs => _bombs;
+    public IReadOnlyList<Blast> Blasts => _blasts;
+
+    public MotherShip MotherShip { get; }
+
+    /// <summary>True once the mother ship has carried the ship away. The world stops updating.</summary>
+    public bool Won { get; private set; }
+
+    /// <summary>Seconds played in this attempt, counted until the level is won.</summary>
+    public float LevelTime { get; private set; }
+
+    /// <summary>Hostages the mother ship has taken in this attempt.</summary>
+    public int HostagesDelivered { get; private set; }
+
+    /// <summary>Hostages still to rescue: those running loose plus those still locked in prisons. None aboard the ship.</summary>
+    public int HostagesToRescue => _hostages.Count + _prisons.Sum(p => p.Captives);
 
     /// <summary>The most recent controls published by the input controller.</summary>
     public PlayerInputEvent Input { get; private set; }
@@ -49,6 +67,7 @@ public sealed class World
         Events = events;
         _playerStart = playerStart;
         Player = new Ship(playerStart, config);
+        MotherShip = new MotherShip(config);
 
         events.Subscribe<PlayerInputEvent>(e => Input = e);
         events.Subscribe<TickEvent>(e => Update(e.Dt));
@@ -83,6 +102,8 @@ public sealed class World
         _enemyBolts.Clear();
         _missiles.Clear();
         _hostages.Clear();
+        _bombs.Clear();
+        _blasts.Clear();
 
         foreach (var spawn in _spawns)
         {
@@ -187,7 +208,14 @@ public sealed class World
 
     public void Update(float dt)
     {
+        if (Won)
+        {
+            return;
+        }
+
+        LevelTime += dt;
         Player.Update(dt, this);
+        MotherShip.Update(dt, this);
 
         foreach (var bolt in _bolts)
         {
@@ -197,6 +225,11 @@ public sealed class World
         foreach (var structure in _structures)
         {
             structure.Update(dt, this);
+        }
+
+        foreach (var bomb in _bombs)
+        {
+            bomb.Update(dt, this);
         }
 
         foreach (var shot in _enemyBolts)
@@ -209,11 +242,18 @@ public sealed class World
         }
 
         HitEnemies();
+        DetonateBombs();
         HitPlayer();
 
         _bolts.RemoveAll(b => b.Expired);
         _enemyBolts.RemoveAll(b => b.Expired);
         _missiles.RemoveAll(m => m.Expired);
+        _bombs.RemoveAll(b => b.Detonated);
+        foreach (var blast in _blasts)
+        {
+            blast.Update(dt);
+        }
+        _blasts.RemoveAll(b => b.Expired);
         RemoveDestroyed();
 
         foreach (var hostage in _hostages)
@@ -280,7 +320,7 @@ public sealed class World
     /// <summary>Enemy shots, missiles and solid structures destroy the ship on contact.</summary>
     private void HitPlayer()
     {
-        if (Player.State == ShipState.Crashed)
+        if (Player.State == ShipState.Crashed || Player.State == ShipState.Captured)
         {
             return;
         }
@@ -290,8 +330,11 @@ public sealed class World
             if (!shot.Expired && Touching(shot.Position, shot.Radius, Player.Position, Player.Radius))
             {
                 shot.Expire();
-                Player.Destroy(this);
-                return;
+                if (!Player.AbsorbHit(Config.ShieldBoltDamage, this))
+                {
+                    Player.Destroy(this);
+                    return;
+                }
             }
         }
 
@@ -300,8 +343,11 @@ public sealed class World
             if (!missile.Expired && Touching(missile.Position, missile.Radius, Player.Position, Player.Radius))
             {
                 missile.Expire();
-                Player.Destroy(this);
-                return;
+                if (!Player.AbsorbHit(Config.ShieldMissileDamage, this))
+                {
+                    Player.Destroy(this);
+                    return;
+                }
             }
         }
 
@@ -342,6 +388,135 @@ public sealed class World
             var center = new Vec2(Terrain.WrapX(prison.Position.X + offset), baseY - Config.HostageRadius);
             _hostages.Add(new Hostage(center, Config.HostageRadius));
         }
+    }
+
+    /// <summary>
+    /// Drops a bomb from the ship's nose. Its velocity is the ship's velocity plus the launch speed, and gravity
+    /// pulls on it from then on.
+    /// </summary>
+    public bool TryDropBomb(Ship ship)
+    {
+        var dir = Vec2.FromAngle(ship.Angle);
+        var start = ship.Position + dir * (ship.Radius + Config.BombRadius + 2f);
+        var velocity = ship.Velocity + dir * Config.BombSpeed;
+        _bombs.Add(new Bomb(new Vec2(Terrain.WrapX(start.X), start.Y), velocity, Config.BombRadius));
+        Events.Publish(new BombLaunchedEvent(start));
+        return true;
+    }
+
+    /// <summary>
+    /// A bomb goes off when it touches terrain, a structure or a missile, or when its fuse runs out. The blast
+    /// destroys every structure and missile and enemy shot within its reach, and the ship unless the shield is up.
+    /// </summary>
+    private void DetonateBombs()
+    {
+        // Snapshot, because a blast can set off nothing else but the list is safer to walk by index.
+        for (int i = 0; i < _bombs.Count; i++)
+        {
+            var bomb = _bombs[i];
+            if (bomb.Detonated)
+            {
+                continue;
+            }
+
+            bool hit = bomb.Age >= Config.BombFuse || Terrain.IsSolidAt(bomb.Position.X, bomb.Position.Y);
+            if (!hit)
+            {
+                foreach (var structure in _structures)
+                {
+                    if (!structure.Destroyed && Touching(bomb.Position, bomb.Radius, structure.Position, structure.Radius))
+                    {
+                        hit = true;
+                        break;
+                    }
+                }
+            }
+            if (!hit)
+            {
+                foreach (var missile in _missiles)
+                {
+                    if (!missile.Expired && Touching(bomb.Position, bomb.Radius, missile.Position, missile.Radius))
+                    {
+                        hit = true;
+                        break;
+                    }
+                }
+            }
+
+            if (hit)
+            {
+                Explode(bomb);
+            }
+        }
+    }
+
+    private void Explode(Bomb bomb)
+    {
+        bomb.Detonated = true;
+        float radius = Config.BombBlastRadius;
+        _blasts.Add(new Blast(bomb.Position, radius, Config.BlastDuration));
+        Events.Publish(new BombExplodedEvent(bomb.Position, radius));
+
+        foreach (var structure in _structures)
+        {
+            if (structure.Destroyed || structure.HitPoints is not { } hp || !Touching(bomb.Position, radius, structure.Position, structure.Radius))
+            {
+                continue;
+            }
+
+            structure.Damage(hp);
+            if (structure.Destroyed)
+            {
+                OnStructureDestroyed(structure);
+            }
+        }
+
+        foreach (var missile in _missiles)
+        {
+            if (!missile.Expired && Touching(bomb.Position, radius, missile.Position, missile.Radius))
+            {
+                missile.Hit();
+                Events.Publish(new EnemyDestroyedEvent(missile.Position));
+            }
+        }
+
+        foreach (var shot in _enemyBolts)
+        {
+            if (!shot.Expired && Touching(bomb.Position, radius, shot.Position, shot.Radius))
+            {
+                shot.Expire();
+            }
+        }
+
+        if (Player.State != ShipState.Crashed && Player.State != ShipState.Captured
+            && Touching(bomb.Position, radius, Player.Position, Player.Radius)
+            && !Player.AbsorbHit(Config.ShieldBlastDamage, this))
+        {
+            Player.Destroy(this);
+        }
+    }
+
+    /// <summary>The mother ship takes the hostages, refuels the ship and restocks bombs and shield.</summary>
+    public void DeliverHostages()
+    {
+        int count = Player.UnloadHostages();
+        HostagesDelivered += count;
+        Player.AddBombs(count);
+        Player.AddShield(count * Config.ShieldPerHostage);
+        Player.Refuel();
+        Events.Publish(new HostagesDeliveredEvent(count, HostagesDelivered));
+    }
+
+    /// <summary>The mother ship has flown off with the ship. The level is won and the world stops.</summary>
+    public void Win()
+    {
+        if (Won)
+        {
+            return;
+        }
+
+        Won = true;
+        Events.Publish(new LevelCompleteEvent(HostagesDelivered, LevelTime));
     }
 
     /// <summary>A landed ship takes on every hostage that has run underneath it.</summary>
@@ -390,6 +565,10 @@ public sealed class World
     public void Restart()
     {
         _bolts.Clear();
+        Won = false;
+        LevelTime = 0f;
+        HostagesDelivered = 0;
+        MotherShip.Reset(Config);
         CreateUnits();
         Player.ResetTo(_playerStart, Config);
     }

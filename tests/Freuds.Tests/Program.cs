@@ -43,7 +43,7 @@ Terrain FlatGround()
 (World world, EventManager events, GameConfig cfg) Make(Terrain terrain, Vec2 start)
 {
     var events = new EventManager();
-    var cfg = new GameConfig();
+    var cfg = new GameConfig { MotherShipEnabled = false };
     var world = new World(terrain, cfg, events, start);
     return (world, events, cfg);
 }
@@ -774,6 +774,231 @@ Console.WriteLine("TileMap importer");
     Check("two player starts is an error", Throws(() => TileMapImporter.Import(Minimal(Player + "," + Player))));
     Check("bad json is an error", Throws(() => TileMapImporter.Import("{nope")));
     Check("wrong collision size is an error", Throws(() => TileMapImporter.Import(Minimal(Player, collision: "[0,0,0]"))));
+}
+
+Console.WriteLine("Bombs, shield, mother ship and winning");
+{
+    UnitSpawn Spawn(UnitType type, float x, float y, params (string, double)[] settings) => new()
+    {
+        Type = type,
+        Name = type + " Spawn",
+        Position = new Vec2(x, y),
+        Settings = settings.ToDictionary(t => t.Item1, t => t.Item2),
+    };
+
+    (World world, EventManager events, GameConfig cfg) Fly(Vec2 start, params UnitSpawn[] units) => FlyWith(false, start, units);
+    (World world, EventManager events, GameConfig cfg) FlyM(Vec2 start, params UnitSpawn[] units) => FlyWith(true, start, units);
+    (World world, EventManager events, GameConfig cfg) FlyWith(bool mother, Vec2 start, UnitSpawn[] units)
+    {
+        var made = Make(FlatGround(), start);
+        made.cfg.Gravity = 20f;
+        made.cfg.MotherShipEnabled = mother;
+        made.world.LoadUnits(units);
+        return made;
+    }
+
+    var bomb = new PlayerInputEvent(false, false, false, false, Bomb: true);
+    var shield = new PlayerInputEvent(false, false, false, false, Shield: true);
+    var shieldFire = new PlayerInputEvent(false, false, false, true, Shield: true);
+    var shieldBomb = new PlayerInputEvent(false, false, false, false, Bomb: true, Shield: true);
+
+    // Bombs
+    {
+        var (world, events, cfg) = Fly(new Vec2(300, 300));
+        Check("the ship starts with 3 bombs and a full shield", world.Player.Bombs == 3 && Near(world.Player.ShieldEnergy, cfg.ShieldCapacity));
+        Check("the blast reaches two ship radii", Near(cfg.BombBlastRadius, 2f * cfg.ShipRadius));
+        int launched = 0;
+        events.Subscribe<BombLaunchedEvent>(_ => launched++);
+        Step(events, 30, bomb);
+        Check("holding the bomb key drops only one bomb", world.Player.Bombs == 2 && launched == 1, $"bombs={world.Player.Bombs}");
+        Step(events, 1, none);
+        Step(events, 1, bomb);
+        Check("a second press drops another bomb after the interval", world.Player.Bombs == 1 || world.Player.Bombs == 2);
+    }
+    {
+        var (world, events, cfg) = Fly(new Vec2(300, 300));
+        Step(events, 1, bomb);
+        var b = world.Bombs[0];
+        Check("a bomb leaves the nose faster than the ship is moving", b.Velocity.Y < -cfg.BombSpeed * 0.9f, $"vy={b.Velocity.Y}");
+        float before = b.Velocity.Y;
+        Step(events, 30, none);
+        Check("gravity bends the bomb's path", world.Bombs.Count == 0 || world.Bombs[0].Velocity.Y > before);
+    }
+    {
+        // Pointing down, high above ground: the bomb falls and explodes on the ground, well away from the ship.
+        var (world, events, cfg) = Fly(new Vec2(300, 300));
+        world.Player.Angle = MathF.PI;
+        int exploded = 0;
+        events.Subscribe<BombExplodedEvent>(_ => exploded++);
+        Step(events, 1, bomb);
+        Step(events, 200, none);
+        Check("a bomb explodes when it hits the ground", exploded == 1 && world.Bombs.Count == 0, $"exploded={exploded}");
+        Check("a blast far from the ship leaves it alone", world.Player.State != ShipState.Crashed);
+    }
+    {
+        var (world, events, cfg) = Fly(new Vec2(200, 300), Spawn(UnitType.FuelDump, 200, GroundTop));
+        world.Player.Angle = MathF.PI;
+        Step(events, 1, bomb);
+        Step(events, 200, none);
+        Check("one bomb destroys a fuel dump that needs two bolts", world.FuelDumps.Count == 0, $"dumps={world.FuelDumps.Count}");
+    }
+    {
+        var (world, events, cfg) = Fly(new Vec2(200, 300), Spawn(UnitType.Prison, 200, GroundTop, ("Captives", 2)));
+        world.Player.Angle = MathF.PI;
+        Step(events, 1, bomb);
+        Step(events, 200, none);
+        Check("a bomb destroys a prison and frees its hostages", world.Prisons.Count == 0 && world.Hostages.Count == 2);
+    }
+    {
+        // Dropped just above the ground, the blast catches the ship that dropped it.
+        var (world, events, cfg) = Fly(new Vec2(300, 550));
+        world.Player.Angle = MathF.PI;
+        Step(events, 1, bomb);
+        Step(events, 12, none);
+        Check("a blast destroys an unshielded ship", world.Player.State == ShipState.Crashed, $"state={world.Player.State}");
+    }
+    {
+        var (world, events, cfg) = Fly(new Vec2(300, 300), Spawn(UnitType.Launcher, 100, GroundTop));
+        var missile = world.LaunchMissile(new Vec2(300, 330), 0f);
+        // A bomb dropped with the nose down lands on the missile's height first.
+        world.Player.Angle = MathF.PI;
+        Step(events, 1, bomb);
+        Step(events, 20, none);
+        Check("a bomb that touches a missile goes off and destroys it", missile.Expired && world.Bombs.Count == 0);
+    }
+
+    // Shield
+    {
+        var (world, events, cfg) = Fly(new Vec2(300, 300));
+        Step(events, 5, shieldFire);
+        Check("weapons are blocked while the shield is up", world.Bolts.Count == 0 && world.Player.ShieldUp);
+        Step(events, 5, shieldBomb);
+        Check("bombs are blocked while the shield is up", world.Bombs.Count == 0 && world.Player.Bombs == 3);
+        Step(events, 5, fire);
+        Check("weapons work again once the shield is dropped", world.Bolts.Count > 0 && !world.Player.ShieldUp);
+    }
+    {
+        var (world, events, cfg) = Fly(new Vec2(300, 300));
+        world.FireEnemyBolt(world.Player.Position, Vec2.Zero);
+        Step(events, 1, shield);
+        Check("a shot is soaked up by the shield", world.Player.State == ShipState.Flying && Near(world.Player.ShieldEnergy, cfg.ShieldCapacity - cfg.ShieldBoltDamage), $"energy={world.Player.ShieldEnergy}");
+    }
+    {
+        var (world, events, cfg) = Fly(new Vec2(300, 300));
+        world.FireEnemyBolt(world.Player.Position, Vec2.Zero);
+        Step(events, 1, none);
+        Check("the same shot destroys an unshielded ship", world.Player.State == ShipState.Crashed);
+    }
+    {
+        var (world, events, cfg) = Fly(new Vec2(300, 300));
+        var missile = world.LaunchMissile(world.Player.Position, 0f);
+        Step(events, 1, shield);
+        Check("a missile is soaked up too", world.Player.State == ShipState.Flying && Near(world.Player.ShieldEnergy, cfg.ShieldCapacity - cfg.ShieldMissileDamage) && missile.Expired);
+    }
+    {
+        var (world, events, cfg) = Fly(new Vec2(300, 300));
+        for (int i = 0; i < 4; i++)
+        {
+            world.FireEnemyBolt(world.Player.Position, Vec2.Zero);
+            Step(events, 1, shield);
+        }
+        Check("four shots use up the shield", Near(world.Player.ShieldEnergy, 0f) && !world.Player.ShieldUp && world.Player.State == ShipState.Flying);
+        world.FireEnemyBolt(world.Player.Position, Vec2.Zero);
+        Step(events, 1, shield);
+        Check("with the shield empty the next shot gets through", world.Player.State == ShipState.Crashed);
+    }
+    {
+        // A bomb dropped by something other than the ship's own cannon key still hurts the shielded ship only a little.
+        var (world, events, cfg) = Fly(new Vec2(300, 550));
+        world.Player.Angle = MathF.PI;
+        world.TryDropBomb(world.Player);
+        Step(events, 12, shield);
+        Check("a shielded ship soaks up a blast", world.Player.State == ShipState.Flying && Near(world.Player.ShieldEnergy, cfg.ShieldCapacity - cfg.ShieldBlastDamage), $"state={world.Player.State} energy={world.Player.ShieldEnergy}");
+    }
+    {
+        var (world, events, cfg) = Fly(new Vec2(200, 300), Spawn(UnitType.FuelDump, 200, GroundTop));
+        Step(events, 1, shield);
+        Check("a shielded ship still dies on touching a structure", world.Player.State == ShipState.Flying);
+        var (w2, e2, _) = Fly(new Vec2(200, GroundTop - 16 - 5), Spawn(UnitType.FuelDump, 200, GroundTop));
+        Step(e2, 2, shield);
+        Check("(touching) shield does not protect against solid structures", w2.Player.State == ShipState.Crashed, $"state={w2.Player.State}");
+    }
+
+    // Mother ship
+    {
+        var (world, events, cfg) = FlyM(new Vec2(300, 520));
+        for (int i = 0; i < 2; i++) world.Player.TakeOnHostage();
+        int captured = 0, complete = 0, deliveredNow = -1;
+        events.Subscribe<ShipCapturedEvent>(_ => captured++);
+        events.Subscribe<LevelCompleteEvent>(_ => complete++);
+        events.Subscribe<HostagesDeliveredEvent>(e => deliveredNow = e.Delivered);
+        Check("the mother ship is away at the start", !world.MotherShip.Visible);
+        Step(events, 20, thrust);
+        float fuelAfterBurn = world.Player.Fuel;
+        Step(events, 20, none);
+        Check("the mother ship appears above the highest terrain", world.MotherShip.Visible && world.AtMotherShipHeight);
+        Check("it arrives above the ship", Near(world.MotherShip.Position.X, world.Player.Position.X, 40f));
+        Step(events, 600, none);
+        Check("it grabbed the ship", captured == 1 && world.Player.State == ShipState.Captured, $"captured={captured} state={world.Player.State}");
+        Check("it took the hostages", deliveredNow == 2 && world.Player.Hostages == 0 && world.HostagesDelivered == 2);
+        Check("it refuelled the ship", Near(world.Player.Fuel, cfg.MaxFuel) && fuelAfterBurn < cfg.MaxFuel);
+        Check("two hostages restock bombs up to the limit", world.Player.Bombs == 5);
+        Check("with nothing left to rescue the level is won", world.Won && complete == 1 && world.MotherShip.Phase == MotherShipPhase.Departing);
+        float time = world.LevelTime;
+        Step(events, 30, none);
+        Check("a won world stops updating", world.LevelTime == time);
+        world.Restart();
+        Check("restart clears the win", !world.Won && world.LevelTime == 0f && world.HostagesDelivered == 0 && !world.MotherShip.Visible && world.Player.State == ShipState.Flying && world.Player.Bombs == 3);
+    }
+    {
+        // Hostages remain in a prison, so the ship is let go again.
+        var (world, events, cfg) = FlyM(new Vec2(300, 450), Spawn(UnitType.Prison, 500, GroundTop, ("Captives", 3)));
+        world.Player.TakeOnHostage();
+        Check("hostages in prisons count as still to rescue", world.HostagesToRescue == 3);
+        int released = 0, captured = 0;
+        events.Subscribe<ShipReleasedEvent>(_ => released++);
+        events.Subscribe<ShipCapturedEvent>(_ => captured++);
+        for (int i = 0; i < 400 && released == 0; i++)
+        {
+            Step(events, 1, none);
+        }
+        Check("it grabs a ship with hostages even when more remain", captured == 1 && world.HostagesDelivered == 1);
+        Check("with hostages still to rescue it puts the ship back out", released == 1 && !world.Won && world.Player.State == ShipState.Flying, $"released={released} won={world.Won} state={world.Player.State}");
+        Check("delivering one hostage adds one bomb", world.Player.Bombs == 4);
+        Check("the released ship is falling gently", world.Player.Velocity.Y > 0f && world.Player.Hostages == 0);
+        Step(events, 20, none);
+        Check("it does not grab the ship straight back", captured == 1 && world.Player.State == ShipState.Flying);
+    }
+    {
+        // No hostages on board and some left to rescue: the mother ship does not take the ship.
+        var (world, events, cfg) = FlyM(new Vec2(300, 450), Spawn(UnitType.Prison, 500, GroundTop, ("Captives", 3)));
+        Step(events, 90, none);
+        Check("it will not grab an empty ship while hostages remain", world.Player.State == ShipState.Flying && !world.Won);
+    }
+    {
+        // A level with nobody to rescue: the empty ship is taken and the level is won.
+        var (world, events, cfg) = FlyM(new Vec2(300, 450));
+        Step(events, 600, none);
+        Check("a level with nothing to rescue is won by reaching the mother ship", world.Won);
+    }
+    {
+        // A captured ship cannot be hurt.
+        var (world, events, cfg) = FlyM(new Vec2(300, 450));
+        Step(events, 60, none);
+        Check("(setup) the ship is being carried", world.Player.State == ShipState.Captured);
+        world.FireEnemyBolt(world.Player.Position, Vec2.Zero);
+        Step(events, 1, none);
+        Check("a captured ship is safe", world.Player.State == ShipState.Captured);
+    }
+    {
+        // The ship crashing sends the mother ship away.
+        var (world, events, cfg) = FlyM(new Vec2(300, 450), Spawn(UnitType.Prison, 500, GroundTop));
+        Step(events, 20, none);
+        world.FireEnemyBolt(world.Player.Position, Vec2.Zero);
+        Step(events, 1, none);
+        Step(events, 1, none);
+        Check("the mother ship leaves when the ship is destroyed", world.Player.State == ShipState.Crashed && !world.MotherShip.Visible);
+    }
 }
 
 Console.WriteLine();

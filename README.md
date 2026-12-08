@@ -107,3 +107,19 @@ Image layers in the Tiled map (a sky, say) are drawn behind everything else. The
 0.5 makes the image scroll at half the speed of the world. Repeating images tile endlessly, and the scroll never
 wraps at the world seam, so a sky does not jump when the ship loops round. Invisible layers are ignored.
 Image-collection tilesets (empty `image`) are accepted and skipped. Remember to keep the image in `Levels/`.
+
+## Mother ship, bombs and shield (milestone 6)
+
+Controls: B or Left Ctrl drops a bomb (one per press), S, Down or Left Shift holds the shield, Enter or R restarts.
+
+- **Mother ship.** Flying above the highest terrain brings it in above the ship. If the ship carries hostages, or
+  nothing is left to rescue, it grabs the ship, takes the hostages, refuels the ship, and adds one bomb (up to 5)
+  and 25 shield energy per hostage delivered. If hostages are still locked in prisons or running loose it puts the
+  ship back out with a gentle push and will not grab again until the ship has left the top. With nothing left to
+  rescue it flies off with the ship and the level is won. A "Level complete" panel shows hostages and time.
+- **Bombs.** Start with 3, carry at most 5. Slower than bolts, so gravity bends the path. They go off on terrain, a
+  structure or a missile, or after 4 s. The blast (two ship radii) destroys any structure, missile and enemy shot in
+  reach, and the ship unless its shield is up. Hostages are not hurt.
+- **Shield.** Up while the key is held and there is energy. It blocks bolts and bombs. A shot costs 25, a missile 40,
+  a blast 50; with no energy left hits get through. Touching terrain or a structure still destroys the ship.
+- Tuning is in `GameConfig`. `MotherShipEnabled = false` switches the mother ship off.

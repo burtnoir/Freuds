@@ -7,6 +7,9 @@ public enum ShipState
     Flying,
     Landed,
     Crashed,
+
+    /// <summary>Held by the mother ship. The player has no control and nothing can hurt the ship.</summary>
+    Captured,
 }
 
 /// <summary>The player's ship: Asteroids / Thrust-style flight under gravity, with a cannon.</summary>
@@ -17,6 +20,10 @@ public sealed class Ship : MobileElement
     private float _fireCooldown;
     private bool _touchingCeiling;
     private float _ceilingTimeLeft;
+    private float _bombCooldown;
+    private bool _bombWasDown;
+    private float _shieldCapacity;
+    private int _bombsMax;
 
     public ShipState State { get; private set; } = ShipState.Flying;
     public float Fuel { get; private set; }
@@ -31,12 +38,25 @@ public sealed class Ship : MobileElement
     /// <summary>Hostages on board. They stay aboard until the mother ship takes them.</summary>
     public int Hostages { get; private set; }
 
+    /// <summary>Bombs in stock.</summary>
+    public int Bombs { get; private set; }
+
+    /// <summary>Shield energy left. Hits drain it, and delivering hostages to the mother ship refills it.</summary>
+    public float ShieldEnergy { get; private set; }
+
+    /// <summary>True while the shield key is held and there is energy left. Weapons cannot be used meanwhile.</summary>
+    public bool ShieldUp { get; private set; }
+
     public Ship(Vec2 position, GameConfig config)
     {
         Radius = config.ShipRadius;
         Position = position;
         Fuel = config.MaxFuel;
         _maxFuel = config.MaxFuel;
+        _shieldCapacity = config.ShieldCapacity;
+        _bombsMax = config.BombsMax;
+        Bombs = config.BombsAtStart;
+        ShieldEnergy = config.ShieldAtStart;
     }
 
     public void ResetTo(Vec2 position, GameConfig config)
@@ -54,6 +74,13 @@ public sealed class Ship : MobileElement
         _fireCooldown = 0f;
         _touchingCeiling = false;
         _ceilingTimeLeft = 0f;
+        _bombCooldown = 0f;
+        _bombWasDown = false;
+        _shieldCapacity = config.ShieldCapacity;
+        _bombsMax = config.BombsMax;
+        Bombs = config.BombsAtStart;
+        ShieldEnergy = config.ShieldAtStart;
+        ShieldUp = false;
     }
 
     private static float MoveToward(float value, float target, float maxStep) =>
@@ -68,13 +95,76 @@ public sealed class Ship : MobileElement
 
     public void TakeOnHostage() => Hostages++;
 
+    /// <summary>The mother ship takes every hostage off the ship. Returns how many there were.</summary>
+    public int UnloadHostages()
+    {
+        int count = Hostages;
+        Hostages = 0;
+        return count;
+    }
+
+    public void Refuel() => Fuel = _maxFuel;
+
+    /// <summary>Adds bombs, never above the most the ship can carry.</summary>
+    public void AddBombs(int count) => Bombs = Math.Min(_bombsMax, Bombs + count);
+
+    /// <summary>Adds shield energy, never above the capacity.</summary>
+    public void AddShield(float amount) => ShieldEnergy = MathF.Min(_shieldCapacity, ShieldEnergy + amount);
+
+    /// <summary>
+    /// If the shield is up it soaks up a hit, losing the given energy (down to nothing), and this returns true.
+    /// Otherwise the hit gets through and this returns false.
+    /// </summary>
+    public bool AbsorbHit(float damage, World world)
+    {
+        if (!ShieldUp || ShieldEnergy <= 0f)
+        {
+            return false;
+        }
+
+        ShieldEnergy = MathF.Max(0f, ShieldEnergy - damage);
+        if (ShieldEnergy <= 0f)
+        {
+            ShieldUp = false;
+        }
+        world.Events.Publish(new ShieldHitEvent(ShieldEnergy));
+        return true;
+    }
+
+    /// <summary>The mother ship takes hold. Controls stop, the ship straightens and stops moving.</summary>
+    public void BeginCapture()
+    {
+        State = ShipState.Captured;
+        Velocity = Vec2.Zero;
+        Angle = 0f;
+        ThrustLevel = 0f;
+        Thrusting = false;
+        ShieldUp = false;
+        _turnRate = 0f;
+    }
+
+    /// <summary>Moves a captured ship. Only the mother ship calls this.</summary>
+    public void Carry(Vec2 position) => Position = position;
+
+    /// <summary>The mother ship lets go. The ship is flying again with the given velocity.</summary>
+    public void Release(Vec2 position, Vec2 velocity)
+    {
+        Position = position;
+        Velocity = velocity;
+        Angle = 0f;
+        State = ShipState.Flying;
+        _touchingCeiling = false;
+        _ceilingTimeLeft = 0f;
+        _bombWasDown = true; // a bomb key still held from before must not fire the moment the ship is let go
+    }
+
     /// <summary>
     /// An outside pull or push in pixels per second squared, from a graviton or repulsor. A landed ship only
     /// lifts off if the push beats gravity.
     /// </summary>
     public void ApplyForce(Vec2 accel, float dt, GameConfig cfg)
     {
-        if (State == ShipState.Crashed)
+        if (State == ShipState.Crashed || State == ShipState.Captured)
         {
             return;
         }
@@ -94,10 +184,12 @@ public sealed class Ship : MobileElement
     /// <summary>The ship is destroyed by something other than terrain: a shot, a missile or a structure.</summary>
     public void Destroy(World world)
     {
-        if (State == ShipState.Crashed)
+        if (State == ShipState.Crashed || State == ShipState.Captured)
         {
             return;
         }
+
+        ShieldUp = false;
 
         Velocity = Vec2.Zero;
         State = ShipState.Crashed;
@@ -114,8 +206,20 @@ public sealed class Ship : MobileElement
             return;
         }
 
+        if (State == ShipState.Captured)
+        {
+            Thrusting = false;
+            ThrustLevel = 0f;
+            ShieldUp = false;
+            _turnRate = 0f;
+            return;
+        }
+
         var cfg = world.Config;
         var input = world.Input;
+
+        // The shield is up while its key is held and it has energy. It blocks every weapon.
+        ShieldUp = input.Shield && ShieldEnergy > 0f;
 
         // The engine builds up while the key is held and fades after it is released.
         bool burning = input.Thrust && Fuel > 0f;
@@ -175,10 +279,19 @@ public sealed class Ship : MobileElement
         }
 
         _fireCooldown = MathF.Max(0f, _fireCooldown - dt);
-        if (State != ShipState.Crashed && input.Fire && _fireCooldown <= 0f && world.TryFireBolt(this))
+        if (State != ShipState.Crashed && !ShieldUp && input.Fire && _fireCooldown <= 0f && world.TryFireBolt(this))
         {
             _fireCooldown = cfg.FireInterval;
         }
+
+        // One bomb for each press of the bomb key, so holding it down does not drop them all.
+        _bombCooldown = MathF.Max(0f, _bombCooldown - dt);
+        if (State != ShipState.Crashed && !ShieldUp && input.Bomb && !_bombWasDown && Bombs > 0 && _bombCooldown <= 0f && world.TryDropBomb(this))
+        {
+            Bombs--;
+            _bombCooldown = cfg.BombInterval;
+        }
+        _bombWasDown = input.Bomb;
     }
 
     /// <summary>

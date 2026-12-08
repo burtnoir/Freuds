@@ -134,12 +134,44 @@ public sealed class GameView
         ship.Angle = player.Angle;
         ship.Thrusting = player.Thrusting;
         ship.ThrustLevel = player.ThrustLevel;
+        ship.ShieldUp = player.ShieldUp;
+        ship.Radius = player.Radius;
         ship.ShipLook = player.State switch
         {
             ShipState.Landed => ShipLook.Landed,
             ShipState.Crashed => ShipLook.Crashed,
+            ShipState.Captured => ShipLook.Captured,
             _ => ShipLook.Flying,
         };
+
+        foreach (var bomb in _world.Bombs)
+        {
+            var sprite = _sprites.Next();
+            sprite.Kind = SpriteKind.Bomb;
+            sprite.Position = bomb.Position;
+            sprite.Radius = bomb.Radius;
+        }
+
+        foreach (var blast in _world.Blasts)
+        {
+            var sprite = _sprites.Next();
+            sprite.Kind = SpriteKind.Blast;
+            sprite.Position = blast.Position;
+            sprite.Radius = blast.Radius;
+            sprite.Amount = blast.Progress;
+        }
+
+        if (_world.MotherShip.Visible)
+        {
+            var mother = _world.MotherShip;
+            var sprite = _sprites.Next();
+            sprite.Kind = SpriteKind.MotherShip;
+            sprite.Position = mother.Position;
+            sprite.Radius = mother.Radius;
+            sprite.Target = player.Position;
+            sprite.Active = mother.Phase is MotherShipPhase.Capturing or MotherShipPhase.Docked;
+            sprite.Amount = mother.Phase == MotherShipPhase.Docked ? 1f : 0f;
+        }
 
         foreach (var bolt in _world.Bolts)
         {
@@ -208,6 +240,15 @@ public sealed class GameView
                     break;
                 case SpriteKind.EnemyBolt:
                     DrawEnemyBolt(batch, sprite);
+                    break;
+                case SpriteKind.Bomb:
+                    DrawBomb(batch, sprite);
+                    break;
+                case SpriteKind.Blast:
+                    DrawBlast(batch, sprite);
+                    break;
+                case SpriteKind.MotherShip:
+                    DrawMotherShip(batch, sprite);
                     break;
             }
         }
@@ -399,6 +440,7 @@ public sealed class GameView
         {
             ShipLook.Landed => Color.LimeGreen,
             ShipLook.Crashed => Color.Red,
+            ShipLook.Captured => Color.Cyan,
             _ => Color.White,
         };
 
@@ -410,6 +452,11 @@ public sealed class GameView
         DrawLine(batch, nose, left, color, 2f);
         DrawLine(batch, left, right, color, 2f);
         DrawLine(batch, right, nose, color, 2f);
+
+        if (sprite.ShieldUp)
+        {
+            DrawRing(batch, centre, r * 1.9f, new Color(90, 190, 255), 2f);
+        }
 
         if (sprite.Thrusting)
         {
@@ -510,6 +557,61 @@ public sealed class GameView
         }
     }
 
+    private void DrawRing(SpriteBatch batch, Vector2 centre, float radius, Color colour, float thickness)
+    {
+        const int segments = 32;
+        var previous = new Vector2(centre.X + radius, centre.Y);
+        for (int i = 1; i <= segments; i++)
+        {
+            float a = i * MathF.PI * 2f / segments;
+            var next = new Vector2(centre.X + MathF.Cos(a) * radius, centre.Y + MathF.Sin(a) * radius);
+            DrawLine(batch, previous, next, colour, thickness);
+            previous = next;
+        }
+    }
+
+    private void DrawBomb(SpriteBatch batch, Sprite sprite)
+    {
+        int size = (int)(sprite.Radius * 2f) + 2;
+        batch.Draw(_pixel, new Rectangle((int)ScreenX(sprite.Position.X) - size / 2, (int)ScreenY(sprite.Position.Y) - size / 2, size, size), Color.Orange);
+    }
+
+    private void DrawBlast(SpriteBatch batch, Sprite sprite)
+    {
+        var centre = new Vector2(ScreenX(sprite.Position.X), ScreenY(sprite.Position.Y));
+        float fade = 1f - sprite.Amount;
+        float radius = sprite.Radius * (0.5f + 0.5f * sprite.Amount);
+        int size = (int)(radius * 2f);
+        batch.Draw(_pixel, new Rectangle((int)centre.X - size / 2, (int)centre.Y - size / 2, size, size), Color.Yellow * (0.5f * fade));
+        DrawRing(batch, centre, sprite.Radius, Color.OrangeRed * fade, 3f);
+    }
+
+    private void DrawMotherShip(SpriteBatch batch, Sprite sprite)
+    {
+        var cfg = _world.Config;
+        float cx = ScreenX(sprite.Position.X);
+        float cy = ScreenY(sprite.Position.Y);
+        int halfW = (int)sprite.Radius;
+        int halfH = (int)cfg.MotherShipHalfHeight;
+
+        if (sprite.Active)
+        {
+            // Tractor beam down to the ship.
+            var ship = new Vector2(ScreenX(sprite.Target.X), ScreenY(sprite.Target.Y));
+            var top = new Vector2(cx, cy + halfH);
+            var beam = new Color(120, 220, 255);
+            DrawLine(batch, top + new Vector2(-24f, 0f), ship + new Vector2(-6f, 0f), beam, 2f);
+            DrawLine(batch, top + new Vector2(24f, 0f), ship + new Vector2(6f, 0f), beam, 2f);
+        }
+
+        batch.Draw(_pixel, new Rectangle((int)cx - halfW, (int)cy - halfH / 2, halfW * 2, halfH), new Color(110, 115, 140));
+        batch.Draw(_pixel, new Rectangle((int)cx - halfW / 2, (int)cy - halfH, halfW, halfH / 2 + 2), new Color(150, 155, 185));
+        for (int i = -3; i <= 3; i++)
+        {
+            batch.Draw(_pixel, new Rectangle((int)cx + i * halfW / 4 - 3, (int)cy - 2, 6, 5), i % 2 == 0 ? Color.Yellow : Color.Magenta);
+        }
+    }
+
     private void DrawMissile(SpriteBatch batch, Sprite sprite)
     {
         var centre = new Vector2(ScreenX(sprite.Position.X), ScreenY(sprite.Position.Y));
@@ -566,10 +668,18 @@ public sealed class GameView
             batch.Draw(_pixel, new Rectangle(16 + (carried + i) * 12, 54, 8, 12), new Color(40, 90, 40));
         }
 
-        // Placeholder for the mother ship appearing.
-        if (_world.AtMotherShipHeight)
+        // One orange pip per bomb in stock, and a blue bar for the shield.
+        for (int i = 0; i < cfg.BombsMax; i++)
         {
-            batch.Draw(_pixel, new Rectangle(_viewW / 2 - 100, 16, 200, 12), Color.Magenta);
+            batch.Draw(_pixel, new Rectangle(16 + i * 16, 72, 12, 12), i < player.Bombs ? Color.Orange : new Color(70, 45, 20));
+        }
+        batch.Draw(_pixel, new Rectangle(16, 90, 204, 10), new Color(30, 40, 60));
+        batch.Draw(_pixel, new Rectangle(18, 92, (int)(200f * player.ShieldEnergy / cfg.ShieldCapacity), 6),
+            player.ShieldUp ? new Color(140, 220, 255) : new Color(70, 150, 230));
+
+        if (_world.Won)
+        {
+            DrawWinPanel(batch);
         }
 
         if (player.State == ShipState.Crashed)
@@ -580,6 +690,20 @@ public sealed class GameView
             batch.Draw(_pixel, new Rectangle(0, 0, 6, _viewH), red);
             batch.Draw(_pixel, new Rectangle(_viewW - 6, 0, 6, _viewH), red);
         }
+    }
+
+    private void DrawWinPanel(SpriteBatch batch)
+    {
+        int w = 520, h = 190;
+        int x = (_viewW - w) / 2, y = (_viewH - h) / 2;
+        batch.Draw(_pixel, new Rectangle(x - 4, y - 4, w + 8, h + 8), new Color(120, 220, 255));
+        batch.Draw(_pixel, new Rectangle(x, y, w, h), new Color(12, 16, 36));
+
+        PixelFont.DrawCentered(batch, _pixel, "LEVEL COMPLETE", _viewW / 2, y + 22, 5, Color.LimeGreen);
+        PixelFont.DrawCentered(batch, _pixel, $"HOSTAGES RESCUED: {_world.HostagesDelivered}", _viewW / 2, y + 86, 3, Color.White);
+        int seconds = (int)_world.LevelTime;
+        PixelFont.DrawCentered(batch, _pixel, $"TIME: {seconds / 60}:{seconds % 60:00}", _viewW / 2, y + 120, 3, Color.White);
+        PixelFont.DrawCentered(batch, _pixel, "ENTER OR R TO PLAY AGAIN", _viewW / 2, y + 156, 2, Color.Yellow);
     }
 
     private static Vector2 Rotate(Vector2 v, float angle)
