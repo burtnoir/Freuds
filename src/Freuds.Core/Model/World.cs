@@ -19,6 +19,9 @@ public sealed class World
     private readonly List<EnemyBolt> _enemyBolts = new();
     private readonly List<Missile> _missiles = new();
     private readonly List<Hostage> _hostages = new();
+    private readonly List<Flyer> _flyers = new();
+    private readonly List<Volcano> _volcanoes = new();
+    private readonly List<Flyer> _newFlyers = new(); // made during the structure loop, added after it
     private readonly List<Bomb> _bombs = new();
     private readonly List<Blast> _blasts = new();
     private readonly List<UnitSpawn> _spawns = new();
@@ -40,7 +43,12 @@ public sealed class World
     public IReadOnlyList<EnemyBolt> EnemyBolts => _enemyBolts;
     public IReadOnlyList<Missile> Missiles => _missiles;
     public IReadOnlyList<Hostage> Hostages => _hostages;
+    public IReadOnlyList<Flyer> Flyers => _flyers;
+    public IReadOnlyList<Volcano> Volcanoes => _volcanoes;
     public IReadOnlyList<Bomb> Bombs => _bombs;
+
+    /// <summary>Every structure, flyers included. Flyers use it to steer around things.</summary>
+    public IReadOnlyList<Structure> AllStructures => _structures;
     public IReadOnlyList<Blast> Blasts => _blasts;
 
     public MotherShip MotherShip { get; }
@@ -99,6 +107,9 @@ public sealed class World
         _turrets.Clear();
         _launchers.Clear();
         _fieldUnits.Clear();
+        _flyers.Clear();
+        _newFlyers.Clear();
+        _volcanoes.Clear();
         _enemyBolts.Clear();
         _missiles.Clear();
         _hostages.Clear();
@@ -155,6 +166,35 @@ public sealed class World
                     _structures.Add(launcher);
                     break;
                 }
+                case UnitType.FlyingTurret:
+                case UnitType.FlyingLauncher:
+                {
+                    // A flyer's spawn point is where it starts hovering, so the point is its centre.
+                    int hp = (int)spawn.Setting("Strength");
+                    var flyer = new Flyer(spawn.Position, Config.FlyerRadius,
+                        spawn.Type == UnitType.FlyingTurret ? FlyerKind.Turret : FlyerKind.Launcher,
+                        OrDefault(spawn.Setting("TriggerRange"), Config.FlyerDefaultRange),
+                        OrDefault(spawn.Setting("Aggression"), Config.DefaultAggression),
+                        hp > 0 ? hp : Config.FlyerHitPoints);
+                    _flyers.Add(flyer);
+                    _structures.Add(flyer);
+                    break;
+                }
+                case UnitType.Volcano:
+                {
+                    int hp = (int)spawn.Setting("Strength");
+                    var volcano = new Volcano(Centre(spawn, Config.VolcanoRadius), Config.VolcanoRadius,
+                        OrDefault(spawn.Setting("TriggerRange"), Config.VolcanoDefaultRange),
+                        OrDefault(spawn.Setting("Aggression"), Config.DefaultAggression),
+                        Interval(spawn, "FlyingTurretInterval", Config.VolcanoTurretInterval),
+                        Interval(spawn, "FlyingLauncherInterval", Config.VolcanoLauncherInterval),
+                        Interval(spawn, "MissileInterval", Config.VolcanoMissileInterval),
+                        spawn.Settings.ContainsKey("MaxFlyers") ? Math.Max(0, (int)spawn.Setting("MaxFlyers")) : Config.VolcanoMaxFlyers)
+                    { HitPoints = hp > 0 ? hp : Config.VolcanoHitPoints };
+                    _volcanoes.Add(volcano);
+                    _structures.Add(volcano);
+                    break;
+                }
                 case UnitType.Graviton:
                 case UnitType.Repulsor:
                 {
@@ -173,6 +213,22 @@ public sealed class World
     private static Vec2 Centre(UnitSpawn spawn, float radius) => new(spawn.Position.X, spawn.Position.Y - radius);
 
     private static float OrDefault(float value, float fallback) => value > 0f ? value : fallback;
+
+    /// <summary>A spawn interval: the default when the level does not set it, and zero or less to switch the kind off.</summary>
+    private static float Interval(UnitSpawn spawn, string name, float fallback) =>
+        spawn.Settings.TryGetValue(name, out var value) ? (float)value : fallback;
+
+    public int CountFlyersOf(Volcano volcano) =>
+        _flyers.Count(f => ReferenceEquals(f.Owner, volcano) && !f.Destroyed) + _newFlyers.Count(f => ReferenceEquals(f.Owner, volcano));
+
+    /// <summary>A volcano makes a flyer in its crater, already moving upwards so it clears the rim.</summary>
+    public Flyer SpawnFlyer(Volcano volcano, FlyerKind kind, Vec2 position)
+    {
+        var flyer = new Flyer(position, Config.FlyerRadius, kind, Config.VolcanoFlyerRange, volcano.Aggression,
+            Config.FlyerHitPoints, volcano, new Vec2(0f, -Config.VolcanoLaunchSpeed));
+        _newFlyers.Add(flyer);
+        return flyer;
+    }
 
     /// <summary>True if no solid terrain lies on the straight line between the two points.</summary>
     public bool HasLineOfSight(Vec2 from, Vec2 to)
@@ -226,6 +282,13 @@ public sealed class World
         {
             structure.Update(dt, this);
         }
+
+        foreach (var flyer in _newFlyers)
+        {
+            _flyers.Add(flyer);
+            _structures.Add(flyer);
+        }
+        _newFlyers.Clear();
 
         foreach (var bomb in _bombs)
         {
@@ -377,6 +440,8 @@ public sealed class World
         _turrets.RemoveAll(s => s.Destroyed);
         _launchers.RemoveAll(s => s.Destroyed);
         _fieldUnits.RemoveAll(s => s.Destroyed);
+        _flyers.RemoveAll(s => s.Destroyed);
+        _volcanoes.RemoveAll(s => s.Destroyed);
     }
 
     private void ReleaseHostages(Prison prison)

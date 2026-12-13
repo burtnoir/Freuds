@@ -2,6 +2,7 @@ using Freuds.Core;
 using Freuds.Core.Events;
 using Freuds.Core.Levels;
 using Freuds.Core.Model;
+using Freuds.Core.Shell;
 
 // Plain console test runner so the tests need no NuGet packages. Run with: dotnet run --project tests/Freuds.Tests
 // Exit code is the number of failed checks.
@@ -727,7 +728,7 @@ Console.WriteLine("TileMap importer");
         Check("player start is found and clear of terrain", !level.Terrain.CircleHits(level.PlayerStart, new GameConfig().ShipRadius), $"{level.PlayerStart.X},{level.PlayerStart.Y}");
         var types = level.Units.Select(u => u.Type).ToHashSet();
         Check("units are read from spawn points",
-            level.Units.Count == 8 && types.Contains(UnitType.Repulsor) && types.Contains(UnitType.Graviton) && types.Contains(UnitType.Launcher) && types.Contains(UnitType.GunTurret) && types.Contains(UnitType.Prison) && types.Contains(UnitType.FuelDump) && types.Contains(UnitType.FlyingTurret) && types.Contains(UnitType.FlyingLauncher),
+            level.Units.Count == 9 && types.Contains(UnitType.Volcano) && types.Contains(UnitType.Repulsor) && types.Contains(UnitType.Graviton) && types.Contains(UnitType.Launcher) && types.Contains(UnitType.GunTurret) && types.Contains(UnitType.Prison) && types.Contains(UnitType.FuelDump) && types.Contains(UnitType.FlyingTurret) && types.Contains(UnitType.FlyingLauncher),
             string.Join(",", types));
         Check("the example map loads with no warnings", level.Warnings.Count == 0, string.Join("; ", level.Warnings));
         Check("sky image layer is imported", level.Images.Count == 1 && level.Images[0].Image == "starry_sky.jpg" && level.Images[0].ParallaxX == 0.5f && level.Images[0].RepeatX && level.Images[0].RepeatY && level.Images[0].Opacity == 1f, $"{level.Images.Count}");
@@ -743,6 +744,12 @@ Console.WriteLine("TileMap importer");
         var w = new World(level.Terrain, new GameConfig(), new EventManager(), level.PlayerStart);
         w.LoadUnits(level.Units);
         Check("the example map gives one prison and one fuel dump", w.Prisons.Count == 1 && w.FuelDumps.Count == 1);
+        Check("the example map gives two flyers and a volcano", w.Flyers.Count == 2 && w.Volcanoes.Count == 1);
+        var volcanoSpawn = level.Units.First(u => u.Type == UnitType.Volcano);
+        Check("the volcano's settings are read", Near(volcanoSpawn.Setting("FlyingTurretInterval"), 5f) && Near(volcanoSpawn.Setting("FlyingLauncherInterval"), 10f) && Near(volcanoSpawn.Setting("MissileInterval"), 0f) && Near(volcanoSpawn.Setting("MaxFlyers"), 2f) && Near(volcanoSpawn.Setting("Strength"), 5f));
+        Check("the volcano gets its Strength as hit points and sits on the ground", w.Volcanoes[0].HitPoints == 5 && level.Terrain.IsSolidAt(w.Volcanoes[0].Position.X, w.Volcanoes[0].Position.Y + w.Volcanoes[0].Radius + 4f));
+        Check("the flyers take their Strength as hit points", w.Flyers.Any(f => f.Kind == FlyerKind.Launcher && f.HitPoints == 1) && w.Flyers.Any(f => f.Kind == FlyerKind.Turret && f.HitPoints == 2));
+        Check("the missile interval of 0 switches missiles off", Near(w.Volcanoes[0].MissileInterval, 0f));
         Check("unit settings are read from the map", w.Prisons[0].Captives == 4 && Near(w.FuelDumps[0].Fuel, 1000f) && Near(level.Units.First(u => u.Type == UnitType.Graviton).Setting("Strength"), 120f) && Near(level.Units.First(u => u.Type == UnitType.GunTurret).Setting("Aggression"), 2f));
         Check("the example map gives a turret, a launcher, a graviton and a repulsor with their settings",
             w.GunTurrets.Count == 1 && Near(w.GunTurrets[0].Range, 200f) && Near(w.GunTurrets[0].Aggression, 2f) &&
@@ -999,6 +1006,406 @@ Console.WriteLine("Bombs, shield, mother ship and winning");
         Step(events, 1, none);
         Check("the mother ship leaves when the ship is destroyed", world.Player.State == ShipState.Crashed && !world.MotherShip.Visible);
     }
+}
+
+Console.WriteLine("Flyers and volcanoes");
+{
+    UnitSpawn Spawn(UnitType type, float x, float y, params (string, double)[] settings) => new()
+    {
+        Type = type,
+        Name = type + " Spawn",
+        Position = new Vec2(x, y),
+        Settings = settings.ToDictionary(t => t.Item1, t => t.Item2),
+    };
+
+    // No gravity, so a stationary ship stays where it is put, and the mother ship is off.
+    (World world, EventManager events, GameConfig cfg) Sky(Terrain terrain, Vec2 ship, params UnitSpawn[] units)
+    {
+        var made = Make(terrain, ship);
+        made.cfg.Gravity = 0f;
+        made.world.LoadUnits(units);
+        return made;
+    }
+
+    var shieldOn = new PlayerInputEvent(false, false, false, false, Shield: true);
+
+    // Flyers
+    {
+        var (world, events, cfg) = Sky(FlatGround(), new Vec2(500, 520), Spawn(UnitType.FlyingTurret, 100, 150));
+        var flyer = world.Flyers[0];
+        Check("a flyer's spawn point is its centre", Near(flyer.Position.X, 100f) && Near(flyer.Position.Y, 150f));
+        Check("a flyer gets the default hit points and range", flyer.HitPoints == cfg.FlyerHitPoints && Near(flyer.Range, cfg.FlyerDefaultRange));
+        Check("flyers count as structures: they stop bolts and the ship dies on touching them", world.AllStructures.Contains(flyer));
+    }
+    {
+        var (world, events, cfg) = Sky(FlatGround(), new Vec2(600, 520), Spawn(UnitType.FlyingTurret, 100, 150, ("TriggerRange", 100)));
+        Step(events, 300, shieldOn);
+        var f = world.Flyers[0];
+        Check("a flyer with the ship out of range hovers at home", f.State == FlyerState.Patrol && Near(f.Position.X, 100f, 20f) && Near(f.Position.Y, 150f, 20f), $"{f.State} {f.Position}");
+    }
+    {
+        var (world, events, cfg) = Sky(FlatGround(), new Vec2(400, 450), Spawn(UnitType.FlyingTurret, 100, 150, ("TriggerRange", 600)));
+        int fired = 0;
+        events.Subscribe<TurretFiredEvent>(_ => fired++);
+        bool attacked = false;
+        for (int i = 0; i < 900; i++)
+        {
+            Step(events, 1, shieldOn);
+            attacked |= world.Flyers.Count > 0 && world.Flyers[0].State == FlyerState.Attack;
+        }
+        var f = world.Flyers[0];
+        Check("a flyer in range flies to its attack position and attacks", attacked && world.Flyers.Count == 1);
+        Check("it hovers beside and above the ship, within its own range", MathF.Abs(f.Position.X - 400f) <= f.Range * 0.7f && f.Position.Y < 450f, $"{f.Position}");
+        Check("a turret flyer fires bolts at the ship", fired > 0, $"fired={fired}");
+        Check("the shield soaks up its shots", world.Player.ShieldEnergy < cfg.ShieldCapacity || world.Player.State == ShipState.Crashed);
+    }
+    {
+        var (world, events, cfg) = Sky(FlatGround(), new Vec2(400, 450), Spawn(UnitType.FlyingLauncher, 100, 150, ("TriggerRange", 600)));
+        int launched = 0;
+        events.Subscribe<MissileLaunchedEvent>(_ => launched++);
+        Step(events, 900, shieldOn);
+        Check("a launcher flyer launches homing missiles", launched > 0, $"launched={launched}");
+        Check("a launcher flyer keeps one missile in the air at a time", world.Missiles.Count <= 1);
+    }
+    {
+        var (world, events, cfg) = Sky(FlatGround(), new Vec2(400, 450), Spawn(UnitType.FlyingTurret, 100, 150, ("TriggerRange", 600), ("Strength", 3)));
+        var f = world.Flyers[0];
+        Check("Strength sets a flyer's hit points", f.HitPoints == 3);
+        f.Damage(1);
+        Step(events, 2, shieldOn);
+        Check("a hit sends the flyer into Evade", f.State == FlyerState.Evade, $"{f.State}");
+    }
+    {
+        // A bomb dropped right under a hovering flyer destroys it outright.
+        var (world, events, cfg) = Sky(FlatGround(), new Vec2(200, 300), Spawn(UnitType.FlyingTurret, 200, 268, ("TriggerRange", 10), ("Strength", 5)));
+        int destroyed = 0;
+        events.Subscribe<EnemyDestroyedEvent>(_ => destroyed++);
+        Step(events, 1, new PlayerInputEvent(false, false, false, false, Bomb: true));
+        Step(events, 5, none);
+        Check("one bomb destroys a flyer whatever its hit points", world.Flyers.Count == 0 && destroyed >= 1, $"flyers={world.Flyers.Count}");
+    }
+    {
+        // A flyer that ends up inside the ground is destroyed by it.
+        var (world, events, cfg) = Sky(FlatGround(), new Vec2(400, 300), Spawn(UnitType.FlyingTurret, 300, GroundTop + 20, ("TriggerRange", 10)));
+        int destroyed = 0;
+        events.Subscribe<EnemyDestroyedEvent>(_ => destroyed++);
+        Step(events, 3, none);
+        Check("touching the ground destroys a flyer", world.Flyers.Count == 0 && destroyed == 1);
+    }
+    {
+        var (world, events, cfg) = Sky(FlatGround(), new Vec2(300, 300), Spawn(UnitType.FlyingTurret, 300, 300));
+        Step(events, 2, none);
+        Check("touching a flyer destroys the ship", world.Player.State == ShipState.Crashed);
+    }
+    {
+        // A wall between the flyer and the ship, in a world wide enough that going round is not an option.
+        // The flyer has to climb over it, not fly into it.
+        const int cols = 60;
+        var rows = new List<string>();
+        for (int r = 0; r < 20; r++)
+        {
+            var c = new char[cols];
+            for (int x = 0; x < cols; x++)
+            {
+                c[x] = (r >= 18 || (r >= 8 && (x == 20 || x == 21))) ? '#' : '.';
+            }
+            rows.Add(new string(c));
+        }
+        var wall = Terrain.FromRows(rows, 32f);
+        var (world, events, cfg) = Sky(wall, new Vec2(1100, 500), Spawn(UnitType.FlyingTurret, 400, 450, ("TriggerRange", 1200)));
+        int fired = 0;
+        events.Subscribe<TurretFiredEvent>(_ => fired++);
+        bool crossed = false;
+        for (int i = 0; i < 60 * 40; i++)
+        {
+            Step(events, 1, shieldOn);
+            if (world.Flyers.Count == 0)
+            {
+                break;
+            }
+            crossed |= world.Flyers[0].Position.X > 740f;
+        }
+        Check("a flyer behind a wall climbs over it and attacks", world.Flyers.Count == 1 && crossed && fired > 0, $"flyers={world.Flyers.Count} crossed={crossed} fired={fired}");
+    }
+    {
+        // In a small world that loops, the flyer can also find a clear line round the seam. Either way it survives and attacks.
+        var rows = new List<string>();
+        for (int r = 0; r < 20; r++)
+        {
+            var c = new char[20];
+            for (int x = 0; x < 20; x++)
+            {
+                c[x] = (r >= 18 || (r >= 8 && (x == 9 || x == 10))) ? '#' : '.';
+            }
+            rows.Add(new string(c));
+        }
+        var (world, events, cfg) = Sky(Terrain.FromRows(rows, 32f), new Vec2(450, 500), Spawn(UnitType.FlyingTurret, 120, 450, ("TriggerRange", 700)));
+        int fired = 0;
+        events.Subscribe<TurretFiredEvent>(_ => fired++);
+        Step(events, 60 * 10, shieldOn);
+        Check("a flyer in a looping world finds a clear line to the ship and attacks", world.Flyers.Count == 1 && fired > 0, $"flyers={world.Flyers.Count} fired={fired}");
+    }
+
+    // Volcanoes
+    {
+        var (world, events, cfg) = Sky(FlatGround(), new Vec2(300, 300), Spawn(UnitType.Volcano, 300, GroundTop));
+        var v = world.Volcanoes[0];
+        Check("a volcano stands on its spawn point", Near(v.Position.Y, GroundTop - cfg.VolcanoRadius));
+        Check("a volcano gets the default strength and range", v.HitPoints == cfg.VolcanoHitPoints && Near(v.Range, cfg.VolcanoDefaultRange));
+        Check("an unset interval gets the default", Near(v.TurretInterval, cfg.VolcanoTurretInterval) && Near(v.LauncherInterval, cfg.VolcanoLauncherInterval) && Near(v.MissileInterval, cfg.VolcanoMissileInterval) && v.MaxFlyers == cfg.VolcanoMaxFlyers);
+        Check("a volcano is solid like any structure", world.AllStructures.Contains(v));
+    }
+    {
+        var (world, events, cfg) = Sky(FlatGround(), new Vec2(300, 300), Spawn(UnitType.Volcano, 300, GroundTop, ("FlyingTurretInterval", 0), ("FlyingLauncherInterval", -1), ("MissileInterval", 0)));
+        var v = world.Volcanoes[0];
+        Step(events, 60 * 40, shieldOn);
+        Check("an interval of zero or less switches that kind off", world.Flyers.Count == 0 && world.Missiles.Count == 0 && v.Active);
+    }
+    {
+        var (world, events, cfg) = Sky(FlatGround(), new Vec2(300, 300), Spawn(UnitType.Volcano, 300, GroundTop, ("FlyingTurretInterval", 2), ("FlyingLauncherInterval", -1), ("MissileInterval", -1), ("MaxFlyers", 2)));
+        Step(events, 60 * 20, shieldOn);
+        var mine = world.Flyers.Where(f => ReferenceEquals(f.Owner, world.Volcanoes[0])).ToList();
+        Check("a volcano spawns flying turrets", mine.Count >= 1 && mine.All(f => f.Kind == FlyerKind.Turret), $"count={mine.Count}");
+        Check("it never keeps more than MaxFlyers alive", mine.Count <= 2 && world.Flyers.Count <= 2);
+    }
+    {
+        var (world, events, cfg) = Sky(FlatGround(), new Vec2(300, 300), Spawn(UnitType.Volcano, 300, GroundTop, ("FlyingTurretInterval", -1), ("FlyingLauncherInterval", -1), ("MissileInterval", 1)));
+        int launched = 0;
+        events.Subscribe<MissileLaunchedEvent>(_ => launched++);
+        Step(events, 60 * 12, shieldOn);
+        Check("a volcano launches missiles", launched > 0, $"launched={launched}");
+        Check("it keeps at most VolcanoMaxMissiles in the air", world.Missiles.Count <= cfg.VolcanoMaxMissiles);
+    }
+    {
+        var (world, events, cfg) = Sky(FlatGround(), new Vec2(30, 100), Spawn(UnitType.Volcano, 600, GroundTop, ("TriggerRange", 100), ("FlyingTurretInterval", 1)));
+        Step(events, 60 * 20, shieldOn);
+        Check("a volcano does nothing while the ship is out of range", world.Flyers.Count == 0 && !world.Volcanoes[0].Active);
+    }
+    {
+        var (world, events, cfg) = Sky(FlatGround(), new Vec2(300, 300), Spawn(UnitType.Volcano, 300, GroundTop, ("Strength", 3), ("FlyingTurretInterval", 1), ("FlyingLauncherInterval", -1), ("MissileInterval", -1)));
+        Step(events, 60 * 6, shieldOn);
+        Check("(setup) the volcano has been spawning", world.Flyers.Count >= 1);
+        var v = world.Volcanoes[0];
+        v.Damage(2);
+        Check("a volcano takes several hits", !v.Destroyed && v.HitPoints == 1);
+        world.Restart();
+        Check("restart rebuilds the volcano and clears what it spawned", world.Flyers.Count == 0 && world.Volcanoes.Count == 1 && world.Volcanoes[0].HitPoints == 3);
+    }
+}
+
+Console.WriteLine("Game shell");
+{
+    string tmp = Path.Combine(Path.GetTempPath(), "freuds_shell_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(tmp);
+    string root = Path.Combine(tmp, "Campaigns");
+
+    string MakeCampaign(string folder, string json, params string[] levelFiles)
+    {
+        string dir = Path.Combine(root, folder);
+        Directory.CreateDirectory(dir);
+        foreach (var f in levelFiles)
+        {
+            File.WriteAllText(Path.Combine(dir, f), "{}");
+        }
+        string path = Path.Combine(dir, Campaign.FileName);
+        File.WriteAllText(path, json);
+        return path;
+    }
+
+    string twoLevels = """
+        // comment
+        { "name": "Alpha", "description": "First", "levels": [
+            { "title": "One", "file": "one.json", "briefing": "Rescue them." },
+            { "title": "Two", "file": "two.json", "briefing": "More." },
+        ] }
+        """;
+    var alpha = CampaignLoader.Load(MakeCampaign("Alpha", twoLevels, "one.json", "two.json"));
+    Check("campaign loads name, levels and briefing", alpha.Name == "Alpha" && alpha.Levels.Count == 2 && alpha.Levels[0].Briefing == "Rescue them." && alpha.Id == "Alpha");
+    Check("campaign level path is beside the campaign file", alpha.LevelPath(1) == Path.GetFullPath(Path.Combine(root, "Alpha", "two.json")));
+
+    bool threw = false;
+    try { CampaignLoader.Load(MakeCampaign("Missing", twoLevels, "one.json")); } catch (CampaignFormatException) { threw = true; }
+    Check("a campaign naming a missing level file is rejected", threw);
+    threw = false;
+    try { CampaignLoader.Load(MakeCampaign("Bad", "{ not json", "x.json")); } catch (CampaignFormatException) { threw = true; }
+    Check("a campaign with bad JSON is rejected", threw);
+
+    var problems = new List<string>();
+    var found = CampaignLoader.Discover(root, problems);
+    Check("discovery lists the good campaign and reports the two bad ones", found.Count == 1 && found[0].Name == "Alpha" && problems.Count == 2, $"{found.Count} {problems.Count}");
+    Check("discovery of a missing folder finds nothing", CampaignLoader.Discover(Path.Combine(tmp, "nope"), new List<string>()).Count == 0);
+
+    // Options and progress files
+    string optPath = UserFiles.OptionsPath(tmp);
+    var opts = new Options { Fullscreen = true, MusicVolume = 0.3f, ShuffleMusic = true };
+    OptionsStore.Save(optPath, opts);
+    var back = OptionsStore.Load(optPath);
+    Check("options round trip", back.Fullscreen && back.ShuffleMusic && Near(back.MusicVolume, 0.3f) && back.MusicEnabled);
+    File.WriteAllText(optPath, "garbage{{");
+    Check("a corrupt options file gives defaults", !OptionsStore.Load(optPath).Fullscreen && Near(OptionsStore.Load(optPath).MusicVolume, 0.6f));
+    Check("a missing options file gives defaults", Near(OptionsStore.Load(Path.Combine(tmp, "none.json")).MusicVolume, 0.6f));
+
+    var prog = new Progress();
+    Check("first win is a best time", prog.RecordWin("Alpha", 0, 100f, 2));
+    Check("a slower win is not a best time", !prog.RecordWin("Alpha", 0, 120f, 4));
+    var r0 = prog.For("Alpha").ResultFor(0)!;
+    Check("best time and best hostages are kept separately", Near(r0.BestSeconds, 100f) && r0.BestHostages == 4);
+    Check("a faster win improves the time", prog.RecordWin("Alpha", 0, 90f, 1) && Near(prog.For("Alpha").ResultFor(0)!.BestSeconds, 90f));
+    Check("completing level 1 unlocks level 2", prog.For("Alpha").Completed == 1);
+    prog.RecordWin("Alpha", 0, 80f, 1);
+    Check("replaying an earlier level does not lock later ones", prog.For("Alpha").Completed == 1);
+    string progPath = UserFiles.ProgressPath(tmp);
+    ProgressStore.Save(progPath, prog);
+    var prog2 = ProgressStore.Load(progPath);
+    Check("progress round trip", prog2.LastCampaign == "Alpha" && prog2.For("Alpha").Completed == 1 && Near(prog2.For("Alpha").ResultFor(0)!.BestSeconds, 80f));
+    File.WriteAllText(progPath, "}}}");
+    Check("a corrupt progress file gives an empty record", ProgressStore.Load(progPath).Campaigns.Count == 0);
+
+    // Music
+    string m1 = Path.Combine(tmp, "M1"), m2 = Path.Combine(tmp, "M2");
+    Directory.CreateDirectory(m1);
+    Directory.CreateDirectory(m2);
+    File.WriteAllText(Path.Combine(m2, "b.ogg"), "");
+    File.WriteAllText(Path.Combine(m2, "a.wav"), "");
+    File.WriteAllText(Path.Combine(m2, "notes.txt"), "");
+    var tracks = MusicLibrary.Find(m1, m2);
+    Check("music comes from the first folder that has tracks, in name order, ignoring other files", tracks.Count == 2 && Path.GetFileName(tracks[0]) == "a.wav");
+    File.WriteAllText(Path.Combine(m1, "z.mp3"), "");
+    Check("the campaign folder wins when it has music", MusicLibrary.Find(m1, m2).Count == 1);
+    Check("no music gives an empty list and a null playlist track", MusicLibrary.Find(Path.Combine(tmp, "x")).Count == 0 && new Playlist(new string[0], false).Next() is null);
+
+    var ordered = new Playlist(new[] { "a", "b", "c" }, false);
+    Check("an ordered playlist loops", string.Join("", Enumerable.Range(0, 7).Select(_ => ordered.Next())) == "abcabca");
+    var shuffled = new Playlist(new[] { "a", "b", "c" }, true, new Random(5));
+    var seq = Enumerable.Range(0, 30).Select(_ => shuffled.Next()!).ToList();
+    bool rounds = true, noRepeat = true;
+    for (int i = 0; i < 30; i += 3) { rounds &= seq.Skip(i).Take(3).Distinct().Count() == 3; }
+    for (int i = 1; i < 30; i++) { noRepeat &= seq[i] != seq[i - 1]; }
+    Check("a shuffled playlist plays every track each round and never repeats back to back", rounds && noRepeat);
+
+    // The state machine
+    Campaign Camp(string id, int n) => new(id, id, "", tmp,
+        Enumerable.Range(1, n).Select(i => new CampaignLevel($"L{i}", $"l{i}.json", $"Brief {i}")).ToList());
+    GameFlow NewFlow(Progress? p = null, int a = 3, int b = 1)
+        => new(new[] { Camp("A", a), Camp("B", b) }, new Options(), p ?? new Progress());
+    GameFlow Fl = NewFlow();
+    void Go(GameFlow f, params MenuCommand[] cmds) { foreach (var c in cmds) f.Command(c); }
+    var Down = MenuCommand.Down; var Up = MenuCommand.Up; var Sel = MenuCommand.Select; var Bk = MenuCommand.Back;
+
+    Check("starts at the main menu with Continue disabled", Fl.State == GameState.MainMenu && !Fl.Items[0].Enabled && Fl.Cursor == 1);
+    Go(Fl, Up);
+    Check("the cursor skips the disabled item and wraps", Fl.Cursor == 3);
+    Go(Fl, Down);
+    Check("down from the last item wraps past the disabled Continue", Fl.Cursor == 1);
+    Go(Fl, Sel);
+    Check("Campaigns opens the campaign list", Fl.State == GameState.CampaignSelect && Fl.Items.Count == 3 && Fl.Items[0].Value == "0/3");
+    Go(Fl, Sel);
+    Check("choosing a campaign shows its levels, only the first unlocked", Fl.State == GameState.LevelSelect && Fl.Items[0].Enabled && !Fl.Items[1].Enabled && Fl.Items.Count == 4);
+    Go(Fl, Down);
+    Check("the cursor skips locked levels", Fl.Items[Fl.Cursor].Label == "Back");
+    Go(Fl, Up, Sel);
+    Check("choosing a level opens its briefing", Fl.State == GameState.Briefing && Fl.CurrentLevel!.Briefing == "Brief 1" && Fl.TakePending() == PendingAction.None);
+    Go(Fl, Bk);
+    Check("Back from the briefing returns to the level list", Fl.State == GameState.LevelSelect);
+    Go(Fl, Sel, Sel);
+    Check("Enter on the briefing starts the level and asks for a load", Fl.State == GameState.Playing && Fl.TakePending() == PendingAction.LoadLevel && Fl.TakePending() == PendingAction.None);
+    Check("starting a level makes it the one Continue goes to", Fl.Progress.LastCampaign == "A" && Fl.CanContinue);
+    bool saved = false; Fl.ProgressChanged += () => saved = true;
+
+    Fl.LevelWon(2, 75f);
+    Check("winning records progress and shows the summary", Fl.State == GameState.LevelComplete && saved && Fl.Summary!.HasNextLevel && Fl.Summary.NewBestTime && Fl.Progress.For("A").Completed == 1);
+    Go(Fl, Sel);
+    Check("continuing goes to the next briefing", Fl.State == GameState.Briefing && Fl.LevelIndex == 1);
+    Go(Fl, Sel);
+    Fl.TakePending();
+    Fl.ShipDestroyed();
+    Check("a destroyed ship keeps playing for a moment", Fl.State == GameState.Playing);
+    Fl.Update(0.5f);
+    Check("still playing before the delay", Fl.State == GameState.Playing);
+    Fl.Update(0.8f);
+    Check("then the Destroyed screen appears", Fl.State == GameState.Destroyed);
+    Go(Fl, Sel);
+    Check("Enter retries the same level", Fl.State == GameState.Playing && Fl.LevelIndex == 1 && Fl.TakePending() == PendingAction.RestartLevel);
+    Fl.ShipDestroyed();
+    Fl.Retry();
+    Fl.Update(5f);
+    Check("retrying cancels the pending destroyed screen", Fl.State == GameState.Playing && Fl.TakePending() == PendingAction.RestartLevel);
+    Fl.ShipDestroyed(); Fl.Update(2f);
+    Go(Fl, Bk);
+    Check("Back from Destroyed returns to the level list at that level", Fl.State == GameState.LevelSelect && Fl.Cursor == 1);
+
+    Go(Fl, Sel, Sel);
+    Fl.TakePending();
+    Go(Fl, Bk);
+    Check("Esc while playing pauses", Fl.State == GameState.Paused && Fl.Items.Count == 3);
+    Go(Fl, Bk);
+    Check("Esc again resumes without a restart", Fl.State == GameState.Playing && Fl.TakePending() == PendingAction.None);
+    Go(Fl, Bk, Down, Sel);
+    Check("pause menu Retry level restarts", Fl.State == GameState.Playing && Fl.TakePending() == PendingAction.RestartLevel);
+    Go(Fl, Bk, Down, Down, Sel);
+    Check("pause menu Main menu leaves the level", Fl.State == GameState.MainMenu);
+    Check("Continue is now enabled and goes to the next unfinished level's briefing", Fl.Items[0].Enabled && Fl.Cursor == 0);
+    Go(Fl, Sel);
+    Check("Continue opens level 2 of campaign A", Fl.State == GameState.Briefing && Fl.Campaign!.Id == "A" && Fl.LevelIndex == 1);
+
+    // finishing a campaign
+    Go(Fl, Sel); Fl.TakePending(); Fl.LevelWon(1, 50f);
+    Go(Fl, Sel); Go(Fl, Sel); Fl.TakePending(); Fl.LevelWon(1, 60f);
+    Check("the last level reports there is no next level", Fl.Summary!.HasNextLevel == false && Fl.Progress.For("A").Completed == 3);
+    Go(Fl, Sel);
+    Check("after the last level the flow returns to the level list", Fl.State == GameState.LevelSelect && Fl.Items.All(i => i.Enabled));
+    Go(Fl, Bk, Bk);
+    Check("Back leads out through the campaign list to the main menu", Fl.State == GameState.MainMenu);
+    Go(Fl, Sel);
+    Check("Continue on a finished campaign opens its level list", Fl.State == GameState.LevelSelect);
+    Go(Fl, Bk);
+    Check("campaign list shows Complete", Fl.Items[0].Value == "Complete");
+
+    // options
+    var fo = NewFlow();
+    int optSaves = 0; fo.OptionsChanged += () => optSaves++;
+    Go(fo, Down);
+    Check("Options is reachable", fo.Items[fo.Cursor].Label == "Options");
+    Go(fo, Sel);
+    Check("in Options", fo.State == GameState.Options && fo.Items.Count == 5);
+    Go(fo, Sel);
+    Check("Enter toggles fullscreen and saves", fo.Options.Fullscreen && optSaves == 1 && fo.Items[0].Value == "On");
+    Go(fo, Down, Sel);
+    Check("music can be switched off", !fo.Options.MusicEnabled);
+    Go(fo, Down, MenuCommand.Left, MenuCommand.Left);
+    Check("volume steps down by 10% with Left", Near(fo.Options.MusicVolume, 0.4f) && fo.Items[2].Value == "40%");
+    Go(fo, MenuCommand.Right, MenuCommand.Right, MenuCommand.Right, MenuCommand.Right, MenuCommand.Right, MenuCommand.Right, MenuCommand.Right);
+    Check("volume stops at 100%", Near(fo.Options.MusicVolume, 1f));
+    Go(fo, Down, Sel);
+    Check("music order toggles to shuffle", fo.Options.ShuffleMusic && fo.Items[3].Value == "Shuffle");
+    Go(fo, Down, Sel);
+    Check("Back from Options returns to the main menu on Options", fo.State == GameState.MainMenu && fo.Items[fo.Cursor].Label == "Options");
+    Go(fo, Down, Sel);
+    Check("Quit exits", fo.State == GameState.Exit);
+
+    // quit via Esc in options saves too
+    var fq = NewFlow(); Go(fq, Down, Sel); int s2 = 0; fq.OptionsChanged += () => s2++; Go(fq, Bk);
+    Check("Esc in Options goes back and saves", fq.State == GameState.MainMenu && s2 == 1);
+
+    // load failure and direct mode
+    var fl = NewFlow(); Go(fl, Sel, Sel, Sel, Sel); fl.TakePending();
+    fl.LevelLoadFailed("Could not load l1.json");
+    Check("a level that fails to load returns to the level list with a notice", fl.State == GameState.LevelSelect && fl.Notice.Contains("l1.json"));
+    var fd = NewFlow();
+    fd.StartDirect(Campaign.Single("Test", null));
+    Check("direct mode plays at once", fd.State == GameState.Playing && fd.IsDirect && fd.TakePending() == PendingAction.LoadLevel);
+    fd.LevelWon(1, 10f);
+    Check("direct mode records no progress", fd.State == GameState.LevelComplete && fd.Progress.Campaigns.Count == 0 && !fd.Summary!.HasNextLevel);
+    Go(fd, Sel);
+    Check("direct mode replays on Enter", fd.State == GameState.Playing && fd.TakePending() == PendingAction.RestartLevel);
+    fd.ShipDestroyed(); fd.Update(2f); Go(fd, Bk);
+    Check("direct mode leaves to the main menu", fd.State == GameState.MainMenu && !fd.IsDirect);
+
+    var noCamp = new GameFlow(new List<Campaign>(), new Options(), new Progress());
+    Check("with no campaigns, Campaigns is disabled and the menu still works", !noCamp.Items[1].Enabled && noCamp.Cursor == 2);
+
+    Check("time text", TimeText.Format(65f) == "1:05" && TimeText.Format(-3f) == "0:00" && TimeText.Format(600f) == "10:00");
+    try { Directory.Delete(tmp, true); } catch { }
 }
 
 Console.WriteLine();

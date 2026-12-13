@@ -1,0 +1,13 @@
+// A campaign: a name, a description, and its levels in order. Level files are relative to this folder.
+// Put audio files (.ogg, .wav, .mp3) in a "Music" folder beside this file to give the campaign its own music.
+{
+  "name": "Training",
+  "description": "A short campaign to try out the shell. Rescue the prisoners and reach the mother ship.",
+  "levels": [
+    {
+      "title": "Example level",
+      "file": "../../Levels/rescue_example.json",
+      "briefing": "Prisoners are held in the caves below. Land beside each prison to bring them aboard, then fly up out of the top of the level to meet the mother ship.\n\nWatch your fuel, and shoot or bomb the defences."
+    }
+  ]
+}

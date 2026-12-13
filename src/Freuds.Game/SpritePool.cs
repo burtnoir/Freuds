@@ -17,6 +17,8 @@ public enum SpriteKind
     Bomb,
     Blast,
     MotherShip,
+    Flyer,
+    Volcano,
 }
 
 /// <summary>A drawable stand-in for one model object. Rebuilt from the model every tick.</summary>

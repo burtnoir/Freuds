@@ -214,4 +214,67 @@ public sealed class GameConfig
 
     public float MotherShipDepartAccel { get; set; } = 400f;
     public float MotherShipDepartTime { get; set; } = 2.5f;
+
+    // --- Flying enemies and volcanoes (milestone 7) ---
+
+    public float FlyerRadius { get; set; } = 12f;
+
+    /// <summary>Hit points of a flyer. Bombs destroy it outright.</summary>
+    public int FlyerHitPoints { get; set; } = 2;
+
+    /// <summary>How far away a flyer notices the ship, when the level does not say.</summary>
+    public float FlyerDefaultRange { get; set; } = 500f;
+
+    /// <summary>Flyer engine strength as a share of the player's, so a flyer is a little slower to turn the tide.</summary>
+    public float FlyerThrustFactor { get; set; } = 0.8f;
+
+    public float FlyerTurnRate { get; set; } = 3f;
+    public float FlyerMaxSpeed { get; set; } = 170f;
+
+    /// <summary>How hard the flyer corrects its velocity towards the one it wants, per second.</summary>
+    public float FlyerGain { get; set; } = 2.5f;
+
+    /// <summary>The engine fires only when the nose is within this many radians of where it needs to push.</summary>
+    public float FlyerThrustTolerance { get; set; } = 0.5f;
+
+    /// <summary>Terrain is felt this far around a flyer, and this far above the ground below it.</summary>
+    public float FlyerAvoidDistance { get; set; } = 56f;
+    public float FlyerClearance { get; set; } = 64f;
+    public float FlyerAvoidAccel { get; set; } = 500f;
+
+    /// <summary>Other enemies and structures are avoided inside their radius plus this margin.</summary>
+    public float FlyerObjectMargin { get; set; } = 40f;
+
+    /// <summary>Where a flyer likes to hover relative to the ship: this far to the side and this far above.</summary>
+    public float FlyerTurretDistance { get; set; } = 240f;
+    public float FlyerLauncherDistance { get; set; } = 380f;
+    public float FlyerAttackHeight { get; set; } = 120f;
+
+    /// <summary>A flyer within this distance of its hover spot, and in sight, is attacking.</summary>
+    public float FlyerAttackSlack { get; set; } = 90f;
+
+    /// <summary>After being hit a flyer breaks away for this long.</summary>
+    public float FlyerEvadeTime { get; set; } = 1f;
+
+    public float FlyerFireInterval { get; set; } = 1.8f;
+    public float FlyerLauncherInterval { get; set; } = 5f;
+
+    public float VolcanoRadius { get; set; } = 36f;
+    public int VolcanoHitPoints { get; set; } = 6;
+    public float VolcanoDefaultRange { get; set; } = 600f;
+
+    /// <summary>Seconds between spawns of each kind. Aggression divides them.</summary>
+    public float VolcanoTurretInterval { get; set; } = 15f;
+    public float VolcanoLauncherInterval { get; set; } = 25f;
+    public float VolcanoMissileInterval { get; set; } = 8f;
+
+    /// <summary>Most flyers a volcano keeps alive at once, and most missiles it has in the air.</summary>
+    public int VolcanoMaxFlyers { get; set; } = 3;
+    public int VolcanoMaxMissiles { get; set; } = 2;
+
+    /// <summary>A flyer from a volcano knows where the ship is from further away.</summary>
+    public float VolcanoFlyerRange { get; set; } = 800f;
+
+    /// <summary>Upward speed given to a flyer as it leaves the crater.</summary>
+    public float VolcanoLaunchSpeed { get; set; } = 70f;
 }

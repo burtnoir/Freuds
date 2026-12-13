@@ -100,6 +100,28 @@ public sealed class GameView
             sprite.Radius = launcher.Radius;
         }
 
+        foreach (var flyer in _world.Flyers)
+        {
+            var sprite = _sprites.Next();
+            sprite.Kind = SpriteKind.Flyer;
+            sprite.Position = flyer.Position;
+            sprite.Radius = flyer.Radius;
+            sprite.Angle = flyer.Angle;
+            sprite.Mount = flyer.AimAngle;
+            sprite.Thrusting = flyer.Thrusting;
+            sprite.Amount = flyer.Kind == FlyerKind.Launcher ? 1f : 0f;
+            sprite.Active = flyer.State == FlyerState.Attack;
+        }
+
+        foreach (var volcano in _world.Volcanoes)
+        {
+            var sprite = _sprites.Next();
+            sprite.Kind = SpriteKind.Volcano;
+            sprite.Position = volcano.Position;
+            sprite.Radius = volcano.Radius;
+            sprite.Active = volcano.Active;
+        }
+
         foreach (var field in _world.FieldUnits)
         {
             var sprite = _sprites.Next();
@@ -241,6 +263,12 @@ public sealed class GameView
                 case SpriteKind.EnemyBolt:
                     DrawEnemyBolt(batch, sprite);
                     break;
+                case SpriteKind.Flyer:
+                    DrawFlyer(batch, sprite);
+                    break;
+                case SpriteKind.Volcano:
+                    DrawVolcano(batch, sprite);
+                    break;
                 case SpriteKind.Bomb:
                     DrawBomb(batch, sprite);
                     break;
@@ -377,7 +405,8 @@ public sealed class GameView
             }
 
             // These are real objects now, drawn from the model.
-            if (unit.Type is UnitType.Prison or UnitType.FuelDump or UnitType.GunTurret or UnitType.Launcher or UnitType.Graviton or UnitType.Repulsor)
+            if (unit.Type is UnitType.Prison or UnitType.FuelDump or UnitType.GunTurret or UnitType.Launcher or UnitType.Graviton or UnitType.Repulsor
+                or UnitType.FlyingTurret or UnitType.FlyingLauncher or UnitType.Volcano)
             {
                 continue;
             }
@@ -531,6 +560,66 @@ public sealed class GameView
         batch.Draw(_pixel, new Rectangle((int)cx - 4, (int)cy - size / 2 - 8, 8, 16), Color.Orange);
     }
 
+    private void DrawFlyer(SpriteBatch batch, Sprite sprite)
+    {
+        var centre = new Vector2(ScreenX(sprite.Position.X), ScreenY(sprite.Position.Y));
+        float r = sprite.Radius;
+        bool launcher = sprite.Amount > 0.5f;
+        var body = launcher ? new Color(240, 150, 60) : new Color(230, 70, 70);
+        var outline = sprite.Active ? Color.Yellow : body;
+
+        // The same arrow shape as the player's ship, in the enemy's colour.
+        var nose = centre + Rotate(new Vector2(0f, -r * 1.3f), sprite.Angle);
+        var left = centre + Rotate(new Vector2(-r, r), sprite.Angle);
+        var right = centre + Rotate(new Vector2(r, r), sprite.Angle);
+        var tail = centre + Rotate(new Vector2(0f, r * 0.5f), sprite.Angle);
+        DrawLine(batch, nose, left, outline, 2f);
+        DrawLine(batch, nose, right, outline, 2f);
+        DrawLine(batch, left, tail, body, 2f);
+        DrawLine(batch, right, tail, body, 2f);
+
+        if (sprite.Thrusting)
+        {
+            DrawLine(batch, tail, centre + Rotate(new Vector2(0f, r * 1.9f), sprite.Angle), Color.Orange, 3f);
+        }
+
+        if (!launcher)
+        {
+            // The gun turns on its own, so show the barrel along its aim.
+            var tip = centre + Rotate(new Vector2(0f, -r * 1.9f), sprite.Mount);
+            DrawLine(batch, centre, tip, Color.White, 3f);
+        }
+        else
+        {
+            batch.Draw(_pixel, new Rectangle((int)centre.X - 3, (int)centre.Y - 3, 6, 6), Color.White);
+        }
+    }
+
+    private void DrawVolcano(SpriteBatch batch, Sprite sprite)
+    {
+        float cx = ScreenX(sprite.Position.X);
+        float cy = ScreenY(sprite.Position.Y);
+        float r = sprite.Radius;
+        float baseY = cy + r;
+
+        // A cone built from stacked bars that narrow towards the crater.
+        const int rows = 12;
+        for (int i = 0; i < rows; i++)
+        {
+            float t = (float)i / rows;
+            float half = r * (1.1f - 0.65f * t);
+            int h = (int)(r * 2f / rows) + 1;
+            batch.Draw(_pixel, new Rectangle((int)(cx - half), (int)(baseY - (i + 1) * (r * 2f / rows)), (int)(half * 2f), h), new Color(95 - i * 3, 45, 35));
+        }
+
+        var glow = sprite.Active ? Color.OrangeRed : new Color(120, 50, 30);
+        batch.Draw(_pixel, new Rectangle((int)(cx - r * 0.45f), (int)(cy - r - 3f), (int)(r * 0.9f), 8), glow);
+        if (sprite.Active)
+        {
+            batch.Draw(_pixel, new Rectangle((int)(cx - 4f), (int)(cy - r - 14f), 8, 12), Color.Yellow);
+        }
+    }
+
     private void DrawField(SpriteBatch batch, Sprite sprite)
     {
         var colour = sprite.Repels ? new Color(240, 140, 60) : new Color(170, 90, 240);
@@ -677,11 +766,6 @@ public sealed class GameView
         batch.Draw(_pixel, new Rectangle(18, 92, (int)(200f * player.ShieldEnergy / cfg.ShieldCapacity), 6),
             player.ShieldUp ? new Color(140, 220, 255) : new Color(70, 150, 230));
 
-        if (_world.Won)
-        {
-            DrawWinPanel(batch);
-        }
-
         if (player.State == ShipState.Crashed)
         {
             var red = new Color(200, 30, 30);
@@ -690,20 +774,6 @@ public sealed class GameView
             batch.Draw(_pixel, new Rectangle(0, 0, 6, _viewH), red);
             batch.Draw(_pixel, new Rectangle(_viewW - 6, 0, 6, _viewH), red);
         }
-    }
-
-    private void DrawWinPanel(SpriteBatch batch)
-    {
-        int w = 520, h = 190;
-        int x = (_viewW - w) / 2, y = (_viewH - h) / 2;
-        batch.Draw(_pixel, new Rectangle(x - 4, y - 4, w + 8, h + 8), new Color(120, 220, 255));
-        batch.Draw(_pixel, new Rectangle(x, y, w, h), new Color(12, 16, 36));
-
-        PixelFont.DrawCentered(batch, _pixel, "LEVEL COMPLETE", _viewW / 2, y + 22, 5, Color.LimeGreen);
-        PixelFont.DrawCentered(batch, _pixel, $"HOSTAGES RESCUED: {_world.HostagesDelivered}", _viewW / 2, y + 86, 3, Color.White);
-        int seconds = (int)_world.LevelTime;
-        PixelFont.DrawCentered(batch, _pixel, $"TIME: {seconds / 60}:{seconds % 60:00}", _viewW / 2, y + 120, 3, Color.White);
-        PixelFont.DrawCentered(batch, _pixel, "ENTER OR R TO PLAY AGAIN", _viewW / 2, y + 156, 2, Color.Yellow);
     }
 
     private static Vector2 Rotate(Vector2 v, float angle)

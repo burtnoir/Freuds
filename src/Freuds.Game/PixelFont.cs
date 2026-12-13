@@ -56,11 +56,46 @@ public static class PixelFont
         Add('.', "..... ..... ..... ..... ..... .##.. .##..");
         Add('/', "....# ...#. ...#. ..#.. .#... .#... #....");
         Add('-', "..... ..... ..... ##### ..... ..... .....");
+        Add(',', "..... ..... ..... ..... .##.. ..#.. .#...");
+        Add('\'', "..#.. ..#.. .#... ..... ..... ..... .....");
+        Add('!', "..#.. ..#.. ..#.. ..#.. ..#.. ..... ..#..");
+        Add('?', ".###. #...# ....# ...#. ..#.. ..... ..#..");
+        Add('(', "...#. ..#.. .#... .#... .#... ..#.. ...#.");
+        Add(')', ".#... ..#.. ...#. ...#. ...#. ..#.. .#...");
+        Add('+', "..... ..#.. ..#.. ##### ..#.. ..#.. .....");
+        Add('%', "##..# ##..# ...#. ..#.. .#... #..## #..##");
+        Add('"', ".#.#. .#.#. ..... ..... ..... ..... .....");
+        Add('_', "..... ..... ..... ..... ..... ..... #####");
         return d;
     }
 
     /// <summary>Width in pixels of the text at the given scale.</summary>
     public static int Measure(string text, int scale) => text.Length == 0 ? 0 : (text.Length * 6 - 1) * scale;
+
+    /// <summary>Breaks text into lines no wider than maxWidth pixels at the given scale. Blank lines (a newline) are kept.</summary>
+    public static List<string> Wrap(string text, int maxWidth, int scale)
+    {
+        var lines = new List<string>();
+        foreach (var paragraph in text.Replace("\r", "").Split('\n'))
+        {
+            string line = "";
+            foreach (var word in paragraph.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string candidate = line.Length == 0 ? word : line + " " + word;
+                if (line.Length > 0 && Measure(candidate, scale) > maxWidth)
+                {
+                    lines.Add(line);
+                    line = word;
+                }
+                else
+                {
+                    line = candidate;
+                }
+            }
+            lines.Add(line);
+        }
+        return lines;
+    }
 
     public static void Draw(SpriteBatch batch, Texture2D pixel, string text, int x, int y, int scale, Color colour)
     {

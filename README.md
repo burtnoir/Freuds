@@ -1,7 +1,7 @@
 # Freuds
 
 A 2D side-view rescue game in the style of Oids and Thrust, written in C# on MonoGame.
-Current state: **milestone 5, stationary enemies**, on top of the rescue loop (milestone 4) and TileMap levels. Fly a ship under gravity over a level made in TileMap, with its art drawn and its spawn points shown as coloured markers.
+Current state: **milestone 8, the game shell** (menus, campaigns, options, music, saved progress), on top of the flight, rescue, enemy and mother ship milestones. Fly a ship under gravity over a level made in TileMap, with its art drawn and its spawn points shown as coloured markers.
 
 ## Requirements
 
@@ -14,7 +14,39 @@ Current state: **milestone 5, stationary enemies**, on top of the rescue loop (m
 dotnet run --project src/Freuds.Game
 ```
 
-Controls: Left / Right (or A / D) rotate, Up (or W) fires the engine, Space fires the cannon, R restarts after a crash, Esc quits.
+Controls while flying: Left / Right (or A / D) rotate, Up (or W) fires the engine, Space fires the cannon, B or Left Ctrl drops a bomb, S / Down / Left Shift holds the shield, R retries the level, Esc pauses.
+In menus: arrows (or W / S) move, Left / Right change a setting, Enter (or Space) selects, Esc goes back.
+
+## Game shell
+
+Screens: main menu (Continue, Campaigns, Options, Quit), campaign list, level list (levels unlock in order), options, level briefing, playing, paused, level complete, and ship destroyed. A destroyed ship restarts the same level, with unlimited retries.
+
+**Campaigns** are folders in `Campaigns/` beside the executable. Each holds a `campaign.json` (comments and trailing commas are allowed):
+
+```json
+{
+  "name": "Training",
+  "description": "Shown on the campaign list.",
+  "levels": [
+    { "title": "First rescue", "file": "level1.json", "briefing": "Text shown before the level." }
+  ]
+}
+```
+
+Level files are relative to the campaign folder (`../../Levels/x.json` reaches the shared Levels folder). A campaign that cannot be read is skipped and the reason is shown on the main menu and printed. With no campaigns at all, `Levels/rescue_example.json` is offered as a one-level campaign. Naming a map on the command line plays it at once and keeps no progress.
+
+**Music**: put `.ogg`, `.wav` or `.mp3` files in `Music/` (or in a `Music/` folder inside a campaign folder, which is used instead while that campaign is being played). Tracks play in name order, or shuffled (Options).
+
+**Saved files**: `options.json` (fullscreen, music on/off, volume, shuffle) and `progress.json` (levels completed, best time and most hostages per level, and the last campaign played) are kept in your user application data folder under `Freuds`. They are read at start-up and written when something changes and on exit. A missing or damaged file just gives the defaults.
+
+For the build to copy the campaign and music folders, add this to `src/Freuds.Game/Freuds.Game.csproj` next to the Levels item:
+
+```xml
+<ItemGroup>
+  <Content Include="Campaigns\**" CopyToOutputDirectory="PreserveNewest" />
+  <Content Include="Music\**" CopyToOutputDirectory="PreserveNewest" />
+</ItemGroup>
+```
 
 What to try:
 
@@ -123,3 +155,23 @@ Controls: B or Left Ctrl drops a bomb (one per press), S, Down or Left Shift hol
 - **Shield.** Up while the key is held and there is energy. It blocks bolts and bombs. A shot costs 25, a missile 40,
   a blast 50; with no energy left hits get through. Touching terrain or a structure still destroys the ship.
 - Tuning is in `GameConfig`. `MotherShipEnabled = false` switches the mother ship off.
+
+## Flying enemies and volcanoes (milestone 7)
+
+Spawn points: `Flying Turret Spawn` and `Flying Launcher Spawn` (the point is the flyer's centre, in the air), and
+`Volcano Spawn` (the point is its base on the ground).
+
+- **Flyers** have the player's physics: gravity pulls on them and they can only push along their nose, which they
+  turn first. Properties: `TriggerRange` (default 500), `Aggression` (default 1) and `Strength`, which is the hit
+  points (default 2). A bomb destroys one outright, and touching terrain destroys it. Touching one destroys the ship.
+- **AI.** Each tick a flyer works out a desired acceleration from three sources: seek a hover spot beside and above the
+  ship (it picks a side from which the ship is in sight), avoid terrain (a ring check, a look-ahead long enough to
+  brake in, a clearance above the ground, and a climb when the way to its goal is blocked), and avoid other
+  objects. A controller then turns that into a nose direction and an engine push, firing the engine only when the
+  nose points near where it needs to push. States: Patrol (hover at home), Approach, Attack (fires), Evade (just hit).
+- **Flying turret** fires bolts from a gun that turns on its own. **Flying launcher** fires one homing missile at a time.
+- **Volcano.** `Strength` is hit points (default 6), `TriggerRange` (default 600), `Aggression` divides all intervals.
+  `FlyingTurretInterval`, `FlyingLauncherInterval` and `MissileInterval` are seconds between spawns (defaults 15, 25 and
+  8). If one is left out it uses the default, and 0 or less switches that kind off. `MaxFlyers` (default 3) caps its
+  live flyers, and it keeps at most 2 missiles in the air. It spawns only while the ship is in range.
+- Tuning is in `GameConfig` (the `Flyer...` and `Volcano...` values).
