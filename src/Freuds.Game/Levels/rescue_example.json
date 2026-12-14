@@ -4,10 +4,32 @@
  "layers":[
         {
          "id":5,
-         "image":"starry_sky.jpg",
+         "image":"starry_sky_far.png",
+         "imageheight":1001,
+         "imagewidth":1751,
+         "name":"Stars_Far",
+         "opacity":1,
+         "parallaxx":0.49,
+         "parallaxy":0.49,
+         "properties":[
+                {
+                 "name":"Author",
+                 "type":"string",
+                 "value":"<a href=\"https:\/\/www.magnific.com\/free-vector\/bring-night-space-wallpaper-with-glowing-starfield_230268028.htm\">Image by starline on Magnific<\/a>"
+                }],
+         "repeatx":true,
+         "repeaty":true,
+         "type":"imagelayer",
+         "visible":false,
+         "x":0,
+         "y":0
+        }, 
+        {
+         "id":6,
+         "image":"starry_sky.png",
          "imageheight":2001,
          "imagewidth":3501,
-         "name":"Sky",
+         "name":"Stars_Mid",
          "opacity":1,
          "parallaxx":0.5,
          "parallaxy":0.5,
@@ -25031,8 +25053,37 @@
                  "type":"spawn",
                  "visible":true,
                  "width":0,
-                 "x":1678,
-                 "y":320
+                 "x":1676,
+                 "y":328
+                }, 
+                {
+                 "height":0,
+                 "id":2067,
+                 "name":"Graviton Spawn",
+                 "opacity":1,
+                 "point":true,
+                 "properties":[
+                        {
+                         "name":"Strength",
+                         "type":"float",
+                         "value":120
+                        }, 
+                        {
+                         "name":"TriggerRange",
+                         "type":"int",
+                         "value":200
+                        }, 
+                        {
+                         "name":"layerId",
+                         "type":"string",
+                         "value":"layer-local-6"
+                        }],
+                 "rotation":0,
+                 "type":"spawn",
+                 "visible":true,
+                 "width":0,
+                 "x":1828,
+                 "y":196
                 }, 
                 {
                  "height":0,
@@ -25292,8 +25343,8 @@
          "x":0,
          "y":0
         }],
- "nextlayerid":6,
- "nextobjectid":2067,
+ "nextlayerid":7,
+ "nextobjectid":2068,
  "orientation":"orthogonal",
  "properties":[
         {
@@ -25357,42 +25408,6 @@
          "tilecount":7056,
          "tileheight":16,
          "tilewidth":16
-        }, 
-        {
-         "columns":0,
-         "firstgid":7057,
-         "margin":0,
-         "name":"starry_sky",
-         "objectalignment":"topleft",
-         "spacing":0,
-         "tilecount":4,
-         "tileheight":64,
-         "tiles":[
-                {
-                 "id":0,
-                 "image":"space_background_tile1.png",
-                 "imageheight":64,
-                 "imagewidth":64
-                }, 
-                {
-                 "id":1,
-                 "image":"space_background_tile2.png",
-                 "imageheight":64,
-                 "imagewidth":64
-                }, 
-                {
-                 "id":2,
-                 "image":"space_background_tile3.png",
-                 "imageheight":64,
-                 "imagewidth":64
-                }, 
-                {
-                 "id":3,
-                 "image":"space_background_tile4.png",
-                 "imageheight":64,
-                 "imagewidth":64
-                }],
-         "tilewidth":64
         }],
  "tilewidth":16,
  "type":"map",
